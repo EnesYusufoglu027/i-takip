@@ -1,11 +1,15 @@
+import os
 import json
 import ssl
 import hashlib
 from datetime import datetime, timedelta
 import urllib.request
+import urllib.parse
 from bs4 import BeautifulSoup
 
-# SSL sertifika hatalarini yoksay (Devlet siteleri icin gerekli)
+PROFIL_EGITIM = "lisans"
+PROFIL_KELIMELERI = ["4001", "büro personeli", "memur", "gaziantep", "zabıt katibi", "yurt yönetim", "veri hazırlama", "vhki"]
+
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
 ctx.verify_mode = ssl.CERT_NONE
@@ -20,14 +24,26 @@ MESLEK_HAVUZU = [
     "belediye", "işçi", "sözleşmeli personel", "kpss"
 ]
 
+def telegram_gonder(mesaj):
+    token = os.environ.get("TELEGRAM_TOKEN")
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        return
+    try:
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        data = urllib.parse.urlencode({"chat_id": chat_id, "text": mesaj, "parse_mode": "HTML"}).encode("utf-8")
+        req = urllib.request.Request(url, data=data)
+        urllib.request.urlopen(req, context=ctx, timeout=15)
+    except Exception:
+        pass
+
 def get_html(url):
     try:
         req = urllib.request.Request(
             url,
             headers={
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Accept-Language': 'tr-TR,tr;q=0.9'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
             }
         )
         with urllib.request.urlopen(req, context=ctx, timeout=20) as response:
@@ -41,8 +57,6 @@ def get_html(url):
 
 def analiz_et(metin):
     metin_kucuk = metin.lower()
-    
-    # İhale, satış, icra ve sadece profesör/doçent alımlarını ele
     if any(k in metin_kucuk for k in ["ihale ilanı", "taşınmaz satış", "icra müdürlüğünden", "mahkemesinden", "artırma ilanı"]):
         return None
     if any(k in metin_kucuk for k in ["profesör", "doçent", "doktor öğretim üyesi"]) and not any(k in metin_kucuk for k in ["sözleşmeli personel", "657 sayılı", "4/b", "işçi", "büro personeli", "memur"]):
@@ -59,8 +73,6 @@ def analiz_et(metin):
         egitimler.append("İlköğretim")
 
     bulunanlar = [m.upper() for m in MESLEK_HAVUZU if m in metin_kucuk]
-    
-    # Personel veya işçi alımı olduğuna dair en az bir ipucu olmalı
     if not any(k in metin_kucuk for k in ["personel", "memur", "işçi", "kpss", "alım", "sınav", "kadro"]):
         return None
 
@@ -69,17 +81,13 @@ def analiz_et(metin):
         "ozet": ", ".join(list(dict.fromkeys(bulunanlar))[:15]) if bulunanlar else "Kamu Personel / İşçi Alım İlanı"
     }
 
-def resmi_gazete_son_gunler():
+def resmi_gazete_tara():
     ilanlar = []
-    # Son 5 gunun Resmi Gazete ilanlarini tara
     for gun_farki in range(5):
         hedef_tarih = datetime.now() - timedelta(days=gun_farki)
         tarih_str = hedef_tarih.strftime("%d.%m.%Y")
-        yil = hedef_tarih.strftime("%Y")
-        ay = hedef_tarih.strftime("%m")
-        gun_kod = hedef_tarih.strftime("%Y%m%d")
-        
-        url = f"https://resmigazete.gov.tr{yil}/{ay}/{gun_kod}-4.htm"
+        yil, ay, gun_kod = hedef_tarih.strftime("%Y"), hedef_tarih.strftime("%m"), hedef_tarih.strftime("%Y%m%d")
+        url = f"https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/{yil}/{ay}/{gun_kod}-4.htm"
         html = get_html(url)
         if not html:
             continue
@@ -91,7 +99,7 @@ def resmi_gazete_son_gunler():
             if len(baslik) < 10 or not href.lower().endswith('.htm'):
                 continue
             
-            tam_link = href if href.startswith('http') else f"https://resmigazete.gov.tr{yil}/{ay}/{href.lstrip('./')}"
+            tam_link = href if href.startswith('http') else f"https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/{yil}/{ay}/{href.lstrip('./')}"
             detay_html = get_html(tam_link)
             detay_metin = BeautifulSoup(detay_html, 'html.parser').get_text(" ", strip=True)
             
@@ -110,36 +118,6 @@ def resmi_gazete_son_gunler():
                 })
     return ilanlar
 
-def kamu_ilan_api_tara():
-    # Basın İlan Kurumu / Kamu Personel Alımları RSS/Web
-    ilanlar = []
-    bugun = datetime.now().strftime("%d.%m.%Y")
-    url = "https://ilan.gov.tr"
-    html = get_html(url)
-    if not html:
-        return ilanlar
-
-    soup = BeautifulSoup(html, 'html.parser')
-    for a in soup.find_all('a', href=True):
-        baslik = a.get_text(" ", strip=True)
-        href = a['href']
-        if "/ilan/" in href and len(baslik) > 15:
-            tam_link = href if href.startswith('http') else f"https://ilan.gov.tr{href}"
-            analiz = analiz_et(baslik)
-            if analiz:
-                ilan_id = hashlib.md5(tam_link.encode()).hexdigest()[:10]
-                ilanlar.append({
-                    "id": ilan_id,
-                    "kaynak": "Kariyer Kapısı",
-                    "kurum": "Kamu İlan Portalı",
-                    "baslik": baslik[:120],
-                    "tarih": bugun,
-                    "egitim": analiz["egitim"],
-                    "ozet": analiz["ozet"],
-                    "link": tam_link
-                })
-    return ilanlar[:30]
-
 def main():
     try:
         with open("ilanlar.json", "r", encoding="utf-8") as f:
@@ -148,12 +126,16 @@ def main():
     except Exception:
         mevcut_ilanlar = []
 
-    yeni_ilanlar = resmi_gazete_son_gunler() + kamu_ilan_api_tara()
+    yeni_ilanlar = resmi_gazete_tara()
     mevcut_idler = {item["id"] for item in mevcut_ilanlar}
     
     for ilan in yeni_ilanlar:
         if ilan["id"] not in mevcut_idler:
             mevcut_ilanlar.insert(0, ilan)
+            tam_metin = (ilan["baslik"] + " " + ilan["ozet"] + " " + ilan["egitim"]).lower()
+            if PROFIL_EGITIM in tam_metin and any(k in tam_metin for k in PROFIL_KELIMELERI):
+                msj = f"🚨 <b>Profilinize Uygun Yeni Kamu İlanı!</b>\n\n🏛 <b>Kurum:</b> {ilan['kurum']}\n🎓 <b>Eğitim:</b> {ilan['egitim']}\n🔍 <b>Detay:</b> {ilan['ozet']}\n\n🔗 <a href='{ilan['link']}'>İlan Metnini Aç</a>"
+                telegram_gonder(msj)
 
     guncel_veri = {
         "guncelleme": datetime.now().strftime("%d.%m.%Y %H:%M"),

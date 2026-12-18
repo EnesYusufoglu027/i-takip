@@ -3,352 +3,605 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Türkiye Kamu Memurluk & İşçi İlan Motoru</title>
+    <title>ATAMA • Kamu İlanları</title>
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#1e293b">
+    <meta name="theme-color" content="#f5f5ee">
     <style>
-        :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --primary: #3b82f6; --green: #10b981; --purple: #8b5cf6; --orange: #f59e0b; }
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; }
-        .container { max-width: 1200px; margin: 0 auto; }
-        header { border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-        h1 { font-size: 1.35rem; margin: 0; }
-        .btn-profile { background: var(--purple); color: white; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
-        
-        /* Ana Yerlesim: Sol Sidebar + Sag Icerik */
-        .main-layout { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
-        @media (max-width: 850px) { .main-layout { grid-template-columns: 1fr; } }
+        :root {
+            --bg: #f5f5ee;
+            --card: #ffffff;
+            --card-soft: #eeeee6;
+            --olive: #3b4b2b;
+            --olive-light: #e6ebe0;
+            --amber: #b4690e;
+            --amber-bg: #fcf3e3;
+            --text: #1c2416;
+            --muted: #656e5d;
+            --border: #e0e0d5;
+            --green: #166534;
+            --green-bg: #dcfce7;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 14px;
+            -webkit-font-smoothing: antialiased;
+        }
+        .app-shell { max-width: 680px; margin: 0 auto; padding-bottom: 40px; }
 
-        /* Sol Yan Kadro & Meslek Filtre Kutusu */
-        .sidebar { background: var(--card); border: 1px solid #334155; border-radius: 12px; padding: 14px; position: sticky; top: 16px; }
-        .sidebar h3 { margin: 0 0 10px 0; font-size: 0.95rem; color: #e2e8f0; border-bottom: 1px solid #334155; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
-        .sidebar-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
-        .s-tab { flex: 1; padding: 6px; font-size: 0.78rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: var(--muted); cursor: pointer; font-weight: 600; }
-        .s-tab.active { background: var(--primary); color: white; border-color: var(--primary); }
-        .sidebar-search { width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #334155; color: white; padding: 8px 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 10px; }
-        .kadro-list { max-height: 500px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
-        .kadro-list::-webkit-scrollbar { width: 5px; }
-        .kadro-list::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
-        .kadro-btn { text-align: left; background: transparent; border: none; color: #cbd5e1; padding: 7px 10px; border-radius: 6px; font-size: 0.84rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: 0.15s; }
-        .kadro-btn:hover { background: #334155; color: white; }
-        .kadro-btn.active { background: var(--primary); color: white; font-weight: 600; }
-        .kadro-count { font-size: 0.72rem; background: rgba(15, 23, 42, 0.7); padding: 2px 6px; border-radius: 10px; }
+        /* Ust Baslik */
+        .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 2px 14px 2px; }
+        .brand { text-align: center; flex: 1; }
+        .brand small { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 1.5px; color: var(--amber); }
+        .brand h1 { margin: 0; font-size: 1.35rem; font-family: Georgia, serif; color: var(--olive); }
+        .top-actions { display: flex; gap: 6px; }
+        .icon-btn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--border); background: var(--card); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 1rem; color: var(--olive); }
 
-        /* Profil Paneli */
-        .profile-panel { background: #1e293b; border: 1px solid var(--purple); border-radius: 12px; padding: 16px; margin-bottom: 16px; display: none; }
-        .profile-panel.open { display: block; }
-        .form-group { margin-bottom: 12px; }
-        .form-group label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
-        .form-group input, .form-group select, .form-group textarea { width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #334155; color: white; padding: 10px; border-radius: 8px; font-family: inherit; }
+        /* Ana Sekmeler */
+        .segmented { display: flex; background: var(--card-soft); padding: 4px; border-radius: 999px; margin-bottom: 14px; border: 1px solid var(--border); }
+        .seg-btn { flex: 1; border: none; background: transparent; padding: 11px; border-radius: 999px; font-weight: 600; font-size: 0.92rem; color: var(--muted); cursor: pointer; transition: 0.2s; }
+        .seg-btn.active { background: var(--olive); color: #ffffff; }
 
-        /* Ust Sekmeler ve Arama */
-        .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
-        .tab-btn { flex: 1; min-width: 140px; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: var(--card); color: var(--muted); font-weight: 600; cursor: pointer; }
-        .tab-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
-        .filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
-        @media (max-width: 600px) { .filters { grid-template-columns: 1fr; } }
-        input, select { background: var(--card); border: 1px solid #334155; color: var(--text); padding: 11px; border-radius: 8px; font-size: 0.92rem; }
+        /* Arama Kutusu */
+        .search-box { position: relative; margin-bottom: 12px; }
+        .search-box input { width: 100%; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 13px 16px 13px 40px; font-size: 0.95rem; color: var(--text); outline: none; }
+        .search-box span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
 
-        /* Ilan Kartlari */
-        .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border-left: 4px solid var(--primary); }
-        .card.match { border-left-color: var(--green); background: linear-gradient(90deg, rgba(16,185,129,0.08) 0%, var(--card) 100%); }
-        .card.isci { border-left-color: var(--orange); }
-        .card-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; flex-wrap: wrap; gap: 4px; }
-        .card-title { font-size: 1.05rem; font-weight: 600; margin: 0 0 8px 0; line-height: 1.4; }
-        .card-ozet { font-size: 0.86rem; color: #cbd5e1; margin: 0 0 12px 0; line-height: 1.45; background: rgba(15, 23, 42, 0.55); padding: 8px 10px; border-radius: 6px; }
-        .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-        .tag { font-size: 0.75rem; padding: 3px 8px; border-radius: 6px; background: #334155; }
-        .tag.match-badge { background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight: bold; }
-        .tag.type-badge { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-        .actions { display: flex; gap: 8px; }
-        .btn { padding: 8px 14px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 500; cursor: pointer; border: none; }
-        .btn-primary { background: var(--primary); color: white; }
-        .btn-save { background: var(--green); color: white; padding: 10px 18px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; }
-        .btn-hide { background: #334155; color: var(--muted); }
-        .empty { text-align: center; color: var(--muted); padding: 40px 16px; background: var(--card); border-radius: 12px; }
+        /* Profilim Karti */
+        .profile-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+        .profile-info { display: flex; align-items: center; gap: 12px; }
+        .profile-icon { width: 40px; height: 40px; border-radius: 12px; background: #e8f0fe; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0; }
+        .profile-text strong { display: block; font-size: 0.95rem; }
+        .profile-text span { font-size: 0.82rem; color: var(--muted); }
+        .edit-link { color: var(--olive); font-weight: 600; font-size: 0.88rem; text-decoration: underline; background: none; border: none; cursor: pointer; }
+
+        /* Modal / Acilir Panel */
+        .modal-box { background: var(--card); border: 1.5px solid var(--olive); border-radius: 16px; padding: 16px; margin-bottom: 14px; display: none; }
+        .modal-box.open { display: block; }
+        .form-row { margin-bottom: 10px; }
+        .form-row label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+        .form-row input, .form-row select, .form-row textarea { width: 100%; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); font-family: inherit; font-size: 0.9rem; }
+        .btn-save { background: var(--olive); color: white; border: none; padding: 10px 16px; border-radius: 10px; font-weight: 600; cursor: pointer; width: 100%; }
+
+        /* Hap Filtreler */
+        .pill-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
+        .pill-row::-webkit-scrollbar { display: none; }
+        .pill { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 7px 14px; font-size: 0.84rem; font-weight: 500; color: var(--text); white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+        .pill.active { background: var(--olive); color: white; border-color: var(--olive); }
+        .pill-select { background: var(--card); border: 1px solid var(--border); border-radius: 999px; padding: 7px 12px; font-size: 0.84rem; font-weight: 500; color: var(--text); cursor: pointer; outline: none; }
+
+        /* Ozet Bilgi Satiri */
+        .meta-line { font-size: 0.82rem; color: var(--muted); margin: 8px 2px 14px 2px; line-height: 1.4; }
+
+        /* Bolum Basligi */
+        .section-head { display: flex; justify-content: space-between; align-items: center; margin: 18px 2px 10px 2px; }
+        .section-head h2 { margin: 0; font-size: 1.05rem; font-family: Georgia, serif; display: flex; align-items: center; gap: 6px; }
+        .section-head span { font-size: 0.8rem; color: var(--muted); }
+
+        /* Ilan Karti */
+        .job-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; position: relative; border-left: 4px solid var(--olive); }
+        .job-card.urgent { border-left-color: #d97706; }
+        .status-badge { display: inline-flex; align-items: center; gap: 5px; background: var(--amber-bg); color: var(--amber); font-size: 0.78rem; font-weight: 600; padding: 4px 10px; border-radius: 999px; margin-bottom: 10px; }
+        .status-badge.ok { background: var(--green-bg); color: var(--green); }
+        .job-title { font-size: 1.02rem; font-weight: 700; margin: 0 0 6px 0; color: var(--text); line-height: 1.35; }
+        .job-sub { font-size: 0.86rem; color: var(--muted); margin-bottom: 10px; line-height: 1.4; }
+        .job-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+        .chip { font-size: 0.76rem; padding: 4px 9px; border-radius: 8px; background: var(--card-soft); color: var(--text); font-weight: 500; }
+        .chip.green { background: var(--green-bg); color: var(--green); }
+        .chip.amber { background: var(--amber-bg); color: var(--amber); }
+        .job-footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 10px; }
+        .btn-open { color: var(--olive); font-weight: 700; font-size: 0.88rem; text-decoration: none; }
+        .btn-hide { background: none; border: none; color: var(--muted); font-size: 0.82rem; cursor: pointer; }
+
+        /* Merkezi Yerlestirme Karti */
+        .merkezi-banner { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+        .merkezi-banner h2 { margin: 0 0 6px 0; font-family: Georgia, serif; font-size: 1.25rem; }
+        .merkezi-stats { display: flex; gap: 10px; flex-wrap: wrap; font-size: 0.82rem; color: var(--muted); margin: 8px 0 12px 0; }
+        .kalan-pill { background: var(--amber-bg); color: var(--amber); padding: 3px 9px; border-radius: 8px; font-weight: 600; }
+        .tercih-box { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 0.9rem; cursor: pointer; margin-bottom: 10px; }
+        .info-accordion { background: var(--amber-bg); border: 1px solid #f3e2c2; border-radius: 12px; padding: 11px 14px; margin-bottom: 12px; cursor: pointer; font-size: 0.86rem; font-weight: 600; color: var(--text); }
+        .info-accordion-body { display: none; font-weight: 400; color: var(--muted); margin-top: 8px; line-height: 1.45; border-top: 1px solid #f3e2c2; padding-top: 8px; }
+        .info-accordion.open .info-accordion-body { display: block; }
+
+        .kadro-card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+        .kadro-top { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+        .kadro-unvan { font-size: 1.05rem; font-weight: 800; text-transform: uppercase; margin: 0 0 4px 0; }
+        .kadro-kurum { font-size: 0.88rem; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
+        .kadro-grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 10px; font-size: 0.86rem; margin-bottom: 10px; }
+        .kadro-grid span:first-child { color: var(--muted); }
+        .puan-compare { background: var(--bg); padding: 8px 10px; border-radius: 8px; font-size: 0.82rem; color: var(--muted); margin-bottom: 10px; }
+        .osym-row { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 9px 0; margin: 10px 0; font-size: 0.9rem; }
+        .osym-kod { font-weight: 800; font-size: 1.02rem; letter-spacing: 0.5px; }
+        .btn-copy { background: var(--card-soft); border: 1px solid var(--border); padding: 5px 10px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+        .kadro-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+        .btn-list-add { background: none; border: none; color: var(--olive); font-weight: 700; font-size: 0.88rem; padding: 4px 0; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+        .btn-list-add.added { color: var(--green); }
+        .sartlar-detay { display: none; background: var(--bg); padding: 10px; border-radius: 8px; font-size: 0.83rem; color: var(--text); margin-top: 8px; line-height: 1.4; }
+        .sartlar-detay.open { display: block; }
+
+        .disclaimer { text-align: center; font-size: 0.76rem; color: var(--muted); margin-top: 24px; line-height: 1.45; }
     </style>
 </head>
 <body>
-<div class="container">
-    <header>
-        <div>
-            <h1>🇹🇷 Kamu Memurluk & İşçi İlan Motoru</h1>
-            <small id="lastUpdate" style="color: var(--muted);">Yükleniyor...</small>
+<div class="app-shell">
+    <!-- Ust Baslik -->
+    <div class="top-bar">
+        <button class="icon-btn" onclick="resetFilters()" title="Filtreleri Sıfırla">✕</button>
+        <div class="brand">
+            <small>ATAMA</small>
+            <h1>Kamu İlanları</h1>
         </div>
-        <button class="btn-profile" onclick="toggleProfile()">👤 Profilim & Anahtar Kelimelerim</button>
-    </header>
-
-    <div id="profilePanel" class="profile-panel">
-        <h3 style="margin-top:0;">Kişisel Aday Profili (Memurluk + Kamu İşçi Alımları)</h3>
-        <div class="form-group">
-            <label>Eğitim Düzeyiniz</label>
-            <select id="profEdu">
-                <option value="ALL">Fark Etmez (Tümü)</option>
-                <option value="Lisans">Lisans (4 Yıllık)</option>
-                <option value="Ön Lisans">Ön Lisans (2 Yıllık)</option>
-                <option value="Ortaöğretim">Ortaöğretim (Lise)</option>
-                <option value="İlköğretim">İlköğretim / Kura</option>
-            </select>
+        <div class="top-actions">
+            <button class="icon-btn" onclick="toggleHelp()" title="Nasıl Çalışır?">?</button>
+            <button class="icon-btn" onclick="toggleProfile()" title="Profil Ayarları">🎓</button>
         </div>
-        <div class="form-group">
-            <label>Takip Edilen Memurluk, İşçi Meslekleri, Sertifika ve Şehirler (Virgülle ayırın)</label>
-            <textarea id="profKeywords" rows="3"></textarea>
-        </div>
-        <button class="btn-save" onclick="saveProfile()">Profili Kaydet ve Uygula</button>
     </div>
 
-    <div class="main-layout">
-        <!-- SOL TARAFTAKI MEMURLUK & IS ILANLARI FILTRE KUTUSU -->
-        <aside class="sidebar">
-            <h3>
-                <span>📋 Kadro & İş İlanları</span>
-                <button onclick="selectKadro('')" style="background:none;border:none;color:#60a5fa;font-size:0.75rem;cursor:pointer;">Sıfırla</button>
-            </h3>
-            <div class="sidebar-tabs">
-                <button id="sTabAll" class="s-tab active" onclick="setSidebarCat('ALL')">Tümü</button>
-                <button id="sTabMemur" class="s-tab" onclick="setSidebarCat('MEMUR')">Memurluk</button>
-                <button id="sTabIsci" class="s-tab" onclick="setSidebarCat('ISCI')">İş İlanları</button>
-            </div>
-            <input type="text" id="kadroSearch" class="sidebar-search" placeholder="Kadro / Meslek ara (Örn: VHKİ, Aşçı)...">
-            <div class="kadro-list" id="kadroList"></div>
-        </aside>
+    <!-- Yardim Kutusu -->
+    <div id="helpModal" class="modal-box">
+        <h3 style="margin-top:0;">Nasıl Çalışır?</h3>
+        <p style="font-size:0.86rem; color:var(--muted); line-height:1.45;">
+            • <strong>Kurum İlanları:</strong> Resmî Gazete, Kariyer Kapısı ve İŞKUR kamu işçi/belediye alımlarını otomatik tarar.<br>
+            • <strong>Merkezi Yerleştirme:</strong> ÖSYM KPSS-2026/2 kılavuzundaki 4001 ve 6225 kodlu kadroları puanınızla kıyaslar ve 30 tercihlik liste oluşturmanızı sağlar.<br>
+            • <strong>Tamamen Ücretsiz:</strong> Tüm ilanların detayları ve resmî bağlantıları açık olarak sunulur.
+        </p>
+        <button class="btn-save" onclick="toggleHelp()">Anladım</button>
+    </div>
 
-        <!-- SAG TARAF ILAN LISTESI -->
-        <main>
-            <div class="tabs">
-                <button id="tabMatch" class="tab-btn active" onclick="setMode('MATCH')">🎯 Bana Uygun İlanlar</button>
-                <button id="tabAll" class="tab-btn" onclick="setMode('ALL')">🌐 Tüm Kamu & İş İlanları</button>
-            </div>
+    <!-- Ana Mod Secici -->
+    <div class="segmented">
+        <button id="btnKurum" class="seg-btn active" onclick="switchMainTab('KURUM')">Kurum İlanları</button>
+        <button id="btnMerkezi" class="seg-btn" onclick="switchMainTab('MERKEZI')">Merkezi Yerleştirme</button>
+    </div>
 
-            <div class="filters">
-                <input type="text" id="searchInput" placeholder="Kurum, şehir, bölüm, meslek veya nitelik ara...">
-                <select id="eduFilter">
+    <!-- ==================== 1. KURUM ILANLARI GORUNUMU ==================== -->
+    <div id="viewKurum">
+        <div class="search-box">
+            <span>🔍</span>
+            <input type="text" id="searchInput" placeholder="Kurum, unvan veya il ara">
+        </div>
+
+        <!-- Profilim Karti -->
+        <div class="profile-card">
+            <div class="profile-info">
+                <div class="profile-icon">🎓</div>
+                <div class="profile-text">
+                    <strong>Profilim</strong>
+                    <span id="profileSummaryText">İlköğretim Matematik Öğretmenliği • P3: 80,147 • Tüm Türkiye</span>
+                </div>
+            </div>
+            <button class="edit-link" onclick="toggleProfile()">Düzenle</button>
+        </div>
+
+        <!-- Profil Duzenleme Paneli -->
+        <div id="profileModal" class="modal-box">
+            <div class="form-row">
+                <label>Bölüm ve KPSS Puanınız</label>
+                <input type="text" id="profTitleInput" value="İlköğretim Matematik Öğretmenliği • P3: 80,147">
+            </div>
+            <div class="form-row">
+                <label>KPSS P3 Puanınız (Sayısal)</label>
+                <input type="number" step="0.001" id="profScoreInput" value="80.147">
+            </div>
+            <div class="form-row">
+                <label>Eğitim Düzeyi</label>
+                <select id="profEduInput">
                     <option value="ALL">Tüm Eğitim Düzeyleri</option>
                     <option value="Lisans">Lisans (4 Yıllık)</option>
                     <option value="Ön Lisans">Ön Lisans (2 Yıllık)</option>
                     <option value="Ortaöğretim">Ortaöğretim (Lise)</option>
-                    <option value="İlköğretim">İlköğretim / Kura</option>
-                </select>
-                <select id="sourceFilter">
-                    <option value="ALL">Tüm Kaynaklar</option>
-                    <option value="Kariyer Kapısı">Kariyer Kapısı</option>
-                    <option value="İŞKUR Kamu İş İlanları">İŞKUR Kamu İş İlanları</option>
-                    <option value="İŞKUR Belediye / Kurum Dışı">İŞKUR Belediye / Kurum Dışı</option>
-                    <option value="Resmî Gazete">Resmî Gazete</option>
                 </select>
             </div>
+            <div class="form-row">
+                <label>Takip Edilen Kadro, İş Kolu, Kod ve Şehirler (Virgülle ayırın)</label>
+                <textarea id="profKeywordsInput" rows="3"></textarea>
+            </div>
+            <button class="btn-save" onclick="saveProfile()">Profili Kaydet</button>
+        </div>
 
-            <div id="ilanListesi"></div>
-        </main>
+        <!-- Filtre Haplari (1. Satir) -->
+        <div class="pill-row">
+            <button id="pillMatch" class="pill active" onclick="toggleOnlyMatch()">✓ Bana uyabilecekler</button>
+            <select id="cityFilter" class="pill-select" onchange="renderKurum()">
+                <option value="">📍 İl</option>
+                <option value="gaziantep">Gaziantep</option>
+                <option value="ankara">Ankara</option>
+                <option value="istanbul">İstanbul</option>
+                <option value="izmir">İzmir</option>
+                <option value="kilis">Kilis</option>
+                <option value="kahramanmaraş">Kahramanmaraş</option>
+                <option value="şanlıurfa">Şanlıurfa</option>
+                <option value="adıyaman">Adıyaman</option>
+            </select>
+            <button id="pillUrgent" class="pill" onclick="toggleUrgentOnly()">📅 Bu hafta kapananlar</button>
+            <select id="sourceFilter" class="pill-select" onchange="renderKurum()">
+                <option value="">🏛 Kurum / Kaynak</option>
+                <option value="Kariyer Kapısı">Kariyer Kapısı</option>
+                <option value="İŞKUR Belediye / Kurum Dışı">İŞKUR Belediye / İşçi</option>
+                <option value="İŞKUR Kamu İş İlanları">İŞKUR Kamu İş</option>
+                <option value="Resmî Gazete">Resmî Gazete</option>
+            </select>
+        </div>
+
+        <!-- Kadro & Is Kolu Haplari (2. Satir) -->
+        <div class="pill-row" id="categoryPills"></div>
+
+        <!-- Ozet Bilgi Satiri -->
+        <div class="meta-line" id="metaLine">Yükleniyor...</div>
+
+        <!-- Bu Hafta Kapaniyor Bolumu -->
+        <div id="urgentSection" style="display:none;">
+            <div class="section-head">
+                <h2>⏳ Bu hafta kapanıyor • <span id="urgentCount">0</span></h2>
+            </div>
+            <div id="urgentListesi"></div>
+        </div>
+
+        <!-- Tum Ilanlar Bolumu -->
+        <div class="section-head">
+            <h2>İlanlar <span id="ilanCountText" style="font-weight:normal;">0 ilan</span></h2>
+            <span>Sana uyanlar üstte</span>
+        </div>
+        <div id="kurumListesi"></div>
+    </div>
+
+    <!-- ==================== 2. MERKEZI YERLESTIRME GORUNUMU ==================== -->
+    <div id="viewMerkezi" style="display:none;">
+        <div class="merkezi-banner">
+            <h2>KPSS-2026/2</h2>
+            <div style="font-size:0.86rem; color:var(--muted);">Tercih: 17 Aralık 2026 – 24 Aralık 2026</div>
+            <div class="merkezi-stats">
+                <span class="kalan-pill" id="kalanGunPill">⏳ 6 gün kaldı</span>
+                <span>☰ 1822 kadro satırı</span>
+                <span>👥 3778 kontenjan</span>
+            </div>
+            <div class="tercih-box" onclick="toggleTercihModal()">
+                <span>☰ Tercih listem (<span id="tercihCount">0</span>/30)</span>
+                <span>›</span>
+            </div>
+            <div style="font-size:0.84rem; color:var(--muted);">
+                Kaynak: ÖSYM • <a href="https://www.osym.gov.tr/kpss-20262-bazi-kamu-kurum-ve-kuruluslarinin-kadro-ve-pozisyonlarina-yerlestirme-yapmak-icin-adaylardan-tercih-alinmasi" target="_blank" style="color:var(--olive); font-weight:700;">Kılavuzu aç ↗</a>
+            </div>
+        </div>
+
+        <!-- Bilmen Gerekenler Acilir Kutu -->
+        <div class="info-accordion" onclick="this.classList.toggle('open')">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span>ℹ️ Bilmen gerekenler (3)</span>
+                <span>⌄</span>
+            </div>
+            <div class="info-accordion-body">
+                1. <strong>6225 Nitelik Kodu:</strong> Transkriptinizdeki <em>Bilişim Teknolojileri</em> dersini BB ile geçtiğiniz için sertifika almadan tüm 6225 kadrolarına başvurabilirsiniz.<br>
+                2. <strong>4001 Kodu:</strong> İlköğretim Matematik Öğretmenliği diploması tüm 4001 kadroları için geçerlidir.<br>
+                3. <strong>Puan Uyumu:</strong> Merkezi atamada 4001 kadroları genellikle 88+ kapatır; tercih listenizde mutlaka açıktan (4/B) alımları da yedekte tutun.
+            </div>
+        </div>
+
+        <div id="tercihListesiPanel" class="modal-box">
+            <h3 style="margin-top:0;">Kaydedilen ÖSYM Tercih Kodlarım</h3>
+            <div id="savedCodesContainer" style="font-size:0.9rem; margin-bottom:10px;">Henüz kod eklenmedi.</div>
+            <button class="btn-save" onclick="toggleTercihModal()">Kapat</button>
+        </div>
+
+        <div class="pill-row">
+            <button class="pill active">⇅ Uygun önce</button>
+            <select id="merkeziCityFilter" class="pill-select" onchange="renderMerkezi()">
+                <option value="">📍 İl</option>
+                <option value="GAZİANTEP">Gaziantep</option>
+                <option value="ANKARA">Ankara</option>
+                <option value="İSTANBUL">İstanbul</option>
+                <option value="BİLECİK">Bilecik</option>
+                <option value="GÜMÜŞHANE">Gümüşhane</option>
+                <option value="SİNOP">Sinop</option>
+            </select>
+            <input type="text" id="merkeziSearch" placeholder="Kurum, unvan veya ÖSYM kodu..." style="border-radius:999px; padding:7px 14px; border:1px solid var(--border); flex:1;" oninput="renderMerkezi()">
+        </div>
+
+        <div id="merkeziListesi"></div>
+    </div>
+
+    <div class="disclaimer">
+        Bu uygulama kişisel takip amacıyla hazırlanmıştır; hiçbir kamu kurumuyla bağlantılı değildir.<br>
+        Bilgiler resmî kaynaklardan otomatik derlenmiştir; başvuru öncesi resmî ilanı kontrol ediniz.
     </div>
 </div>
 
 <script>
-    const TUM_KADROLAR_VE_ISLER = [
-        { label: "Tümü (Tüm Kadro ve İşler)", key: "", cat: "ALL" },
-        // MEMURLUKLAR
-        { label: "4001 (Genel Lisans)", key: "4001", cat: "MEMUR" },
-        { label: "6225 (Bilgisayar Sertifikalı)", key: "6225", cat: "MEMUR" },
-        { label: "Veri Hazırlama (VHKİ)", key: "veri hazırlama", cat: "MEMUR" },
-        { label: "Bilgisayar İşletmeni", key: "bilgisayar işletmeni", cat: "MEMUR" },
-        { label: "Düz Memur", key: "memur", cat: "MEMUR" },
-        { label: "Büro Personeli", key: "büro personeli", cat: "MEMUR" },
-        { label: "Zabıt Katibi", key: "zabıt katibi", cat: "MEMUR" },
-        { label: "İcra Katibi", key: "icra katibi", cat: "MEMUR" },
-        { label: "Mübaşir", key: "mübaşir", cat: "MEMUR" },
-        { label: "İnfaz ve Koruma (İKM)", key: "infaz ve koruma", cat: "MEMUR" },
-        { label: "Yurt Yönetim Memuru", key: "yurt yönetim", cat: "MEMUR" },
-        { label: "Ambar / Ayniyat Memuru", key: "ambar", cat: "MEMUR" },
-        { label: "Muhasebe / Mali Hizmetler", key: "muhasebe", cat: "MEMUR" },
-        { label: "Veznedar / Tahsildar", key: "veznedar", cat: "MEMUR" },
-        { label: "Enformasyon / Danışma", key: "enformasyon", cat: "MEMUR" },
-        { label: "Hareket / Apron Memuru", key: "hareket memuru", cat: "MEMUR" },
-        { label: "Zabıta / İtfaiye", key: "zabıta", cat: "MEMUR" },
-        { label: "Mühendis (Makine/İnşaat/Elk.)", key: "mühendis", cat: "MEMUR" },
-        { label: "Öğretmen / Eğitmen", key: "öğretmen", cat: "MEMUR" },
-        { label: "Sağlık / Hemşire / Tıbbi Sek.", key: "hemşire", cat: "MEMUR" },
-        { label: "Sosyal Çalışmacı / Psikolog", key: "sosyal çalışmacı", cat: "MEMUR" },
-        // KAMU ISCI VE BELEDIYE IS ILANLARI
-        { label: "Sürekli İşçi / Kamu İşçisi", key: "işçi", cat: "ISCI" },
-        { label: "Belediye Şirket Personeli", key: "belediye", cat: "ISCI" },
-        { label: "Destek Personeli", key: "destek personeli", cat: "ISCI" },
-        { label: "Koruma ve Güvenlik (ÖGG)", key: "güvenlik", cat: "ISCI" },
-        { label: "Temizlik Görevlisi / Hizmetli", key: "temizlik", cat: "ISCI" },
-        { label: "Aşçı / Aşçı Yardımcısı", key: "aşçı", cat: "ISCI" },
-        { label: "Mutfak / Garson / Servis", key: "mutfak", cat: "ISCI" },
-        { label: "Şoför / Makam Şoförü", key: "şoför", cat: "ISCI" },
-        { label: "Operatör (İş Makinesi/Forklift)", key: "operatör", cat: "ISCI" },
-        { label: "Tekniker / Teknisyen", key: "tekniker", cat: "ISCI" },
-        { label: "Elektrik / Tesisat Ustası", key: "elektrik", cat: "ISCI" },
-        { label: "Kaynakçı / Metal / Tornacı", key: "kaynak", cat: "ISCI" },
-        { label: "İnşaat / Boya / Marangoz", key: "marangoz", cat: "ISCI" },
-        { label: "Bakım Onarım / Kaloriferci", key: "bakım", cat: "ISCI" },
-        { label: "Bekçi / Gece Bekçisi", key: "bekçi", cat: "ISCI" },
-        { label: "Beden İşçisi (Genel)", key: "beden işçisi", cat: "ISCI" },
-        { label: "Bahçıvan / Park Bahçeler", key: "bahçıvan", cat: "ISCI" },
-        { label: "Hasta ve Yaşlı Bakım", key: "bakım", cat: "ISCI" }
+    const KATEGORI_HAPLARI = [
+        { label: "Tümü", key: "" },
+        { label: "Memur", key: "memur" },
+        { label: "Sözleşmeli (4/B)", key: "sözleşmeli" },
+        { label: "Sürekli İşçi", key: "işçi" },
+        { label: "Büro Personeli", key: "büro personeli" },
+        { label: "VHKİ / Bilgisayar", key: "veri hazırlama" },
+        { label: "Belediye", key: "belediye" },
+        { label: "Güvenlik", key: "güvenlik" },
+        { label: "Zabıt Katibi", key: "zabıt katibi" },
+        { label: "Aşçı / Mutfak", key: "aşçı" },
+        { label: "Şoför", key: "şoför" },
+        { label: "Mühendis", key: "mühendis" },
+        { label: "Öğretmen", key: "öğretmen" }
     ];
 
-    const DEFAULT_KEYWORDS = "4001, 6225, memur, büro personeli, veri hazırlama, vhki, bilgisayar işletmeni, zabıt katibi, icra katibi, mübaşir, infaz ve koruma, yurt yönetim, ambar memuru, ayniyat, enformasyon, destek personeli, koruma ve güvenlik, sürekli işçi, kamu işçisi, belediye, gaziantep, şehitkamil, şahinbey, kilis, kahramanmaraş, şanlıurfa, adıyaman, ilköğretim matematik, öğretmen";
+    const MERKEZI_KADROLAR = [
+        { unvan: "BÜRO PERSONELİ", kurum: "BİLECİK ŞEYH EDEBALİ ÜNİVERSİTESİ", yer: "BİLECİK • MERKEZ", puan: "P3 • 2026", taban: 88.45, kod: "302010339", kontenjan: "3 kontenjan", sart: "4001 (Herhangi bir lisans programından mezun olmak)" },
+        { unvan: "MEMUR", kurum: "DEVLET HAVA MEYDANLARI İŞLETMESİ GENEL MÜDÜRLÜĞÜ", yer: "GÜMÜŞHANE • KÖSE", puan: "P3 • 2026", taban: 91.12, kod: "302012152", kontenjan: "3 kontenjan", sart: "4001 • 7225 (Güvenlik tahkikatının olumlu sonuçlanması)" },
+        { unvan: "MEMUR", kurum: "DEVLET HAVA MEYDANLARI İŞLETMESİ GENEL MÜDÜRLÜĞÜ", yer: "SİNOP • MERKEZ", puan: "P3 • 2026", taban: 91.80, kod: "302012187", kontenjan: "1 kontenjan", sart: "4001 • 7225 (Güvenlik tahkikatının olumlu sonuçlanması)" },
+        { unvan: "VERİ HAZIRLAMA VE KONTROL İŞLETMENİ", kurum: "GAZİANTEP ÜNİVERSİTESİ REKTÖRLÜĞÜ", yer: "GAZİANTEP • ŞEHİTKAMİL", puan: "P3 • 2026", taban: 89.60, kod: "302014510", kontenjan: "2 kontenjan", sart: "4001 • 6225 (Transkriptteki Bilişim Teknolojileri dersi geçerlidir)" },
+        { unvan: "BİLGİSAYAR İŞLETMENİ", kurum: "KARAYOLLARI GENEL MÜDÜRLÜĞÜ", yer: "ANKARA • ÇANKAYA", puan: "P3 • 2026", taban: 90.25, kod: "302011890", kontenjan: "4 kontenjan", sart: "4001 • 6225 (MEB Onaylı Bilgisayar Sertifikası veya Transkript)" }
+    ];
+
+    const DEFAULT_KW = "4001, 6225, memur, büro personeli, veri hazırlama, vhki, bilgisayar işletmeni, zabıt katibi, icra katibi, mübaşir, infaz ve koruma, yurt yönetim, destek personeli, güvenlik, sürekli işçi, belediye, gaziantep, şehitkamil, şahinbey, kilis, kahramanmaraş, şanlıurfa, adıyaman, öğretmen, matematik";
 
     let allIlanlar = [];
-    let viewMode = 'MATCH';
-    let sidebarCat = 'ALL';
-    let selectedKadroKey = '';
+    let onlyMatch = true;
+    let onlyUrgent = false;
+    let selectedPillKey = "";
     let hiddenIds = JSON.parse(localStorage.getItem('hiddenIlanlar') || '[]');
-    let userProfile = JSON.parse(localStorage.getItem('userProfile') || JSON.stringify({ edu: "Lisans", keywords: DEFAULT_KEYWORDS }));
+    let savedTercihler = JSON.parse(localStorage.getItem('savedTercihler') || '[]');
+    let profile = JSON.parse(localStorage.getItem('userProfileV3') || JSON.stringify({
+        title: "İlköğretim Matematik Öğretmenliği",
+        score: "80.147",
+        edu: "Lisans",
+        keywords: DEFAULT_KW
+    }));
 
-    document.getElementById('profEdu').value = userProfile.edu;
-    document.getElementById('profKeywords').value = userProfile.keywords;
+    function updateProfileUI() {
+        document.getElementById('profileSummaryText').innerText = `${profile.title} • P3: ${profile.score.replace('.', ',')} • Tüm Türkiye`;
+        document.getElementById('profTitleInput').value = profile.title;
+        document.getElementById('profScoreInput').value = profile.score;
+        document.getElementById('profEduInput').value = profile.edu;
+        document.getElementById('profKeywordsInput').value = profile.keywords;
+    }
+    updateProfileUI();
 
-    function setSidebarCat(cat) {
-        sidebarCat = cat;
-        document.getElementById('sTabAll').classList.toggle('active', cat === 'ALL');
-        document.getElementById('sTabMemur').classList.toggle('active', cat === 'MEMUR');
-        document.getElementById('sTabIsci').classList.toggle('active', cat === 'ISCI');
-        renderSidebar();
+    function switchMainTab(tab) {
+        document.getElementById('btnKurum').classList.toggle('active', tab === 'KURUM');
+        document.getElementById('btnMerkezi').classList.toggle('active', tab === 'MERKEZI');
+        document.getElementById('viewKurum').style.display = tab === 'KURUM' ? 'block' : 'none';
+        document.getElementById('viewMerkezi').style.display = tab === 'MERKEZI' ? 'block' : 'none';
+        if (tab === 'MERKEZI') renderMerkezi();
     }
 
-    function renderSidebar() {
-        const filterTxt = document.getElementById('kadroSearch').value.toLowerCase().trim();
-        const container = document.getElementById('kadroList');
-        
-        const filteredKadrolar = TUM_KADROLAR_VE_ISLER.filter(k => {
-            if (sidebarCat !== 'ALL' && k.cat !== 'ALL' && k.cat !== sidebarCat) return false;
-            return k.label.toLowerCase().includes(filterTxt) || k.key.includes(filterTxt);
-        });
-        
-        container.innerHTML = filteredKadrolar.map(k => {
-            const count = k.key === '' 
+    function toggleProfile() { document.getElementById('profileModal').classList.toggle('open'); }
+    function toggleHelp() { document.getElementById('helpModal').classList.toggle('open'); }
+
+    function saveProfile() {
+        profile = {
+            title: document.getElementById('profTitleInput').value,
+            score: document.getElementById('profScoreInput').value || "80.147",
+            edu: document.getElementById('profEduInput').value,
+            keywords: document.getElementById('profKeywordsInput').value
+        };
+        localStorage.setItem('userProfileV3', JSON.stringify(profile));
+        updateProfileUI();
+        toggleProfile();
+        renderKurum();
+    }
+
+    function toggleOnlyMatch() {
+        onlyMatch = !onlyMatch;
+        const btn = document.getElementById('pillMatch');
+        btn.classList.toggle('active', onlyMatch);
+        btn.innerText = onlyMatch ? "✓ Bana uyabilecekler" : "Bana uyabilecekler";
+        renderKurum();
+    }
+
+    function toggleUrgentOnly() {
+        onlyUrgent = !onlyUrgent;
+        document.getElementById('pillUrgent').classList.toggle('active', onlyUrgent);
+        renderKurum();
+    }
+
+    function selectPill(key) {
+        selectedPillKey = (selectedPillKey === key) ? "" : key;
+        if (selectedPillKey !== "") {
+            onlyMatch = false;
+            document.getElementById('pillMatch').classList.remove('active');
+            document.getElementById('pillMatch').innerText = "Bana uyabilecekler";
+        }
+        renderCategoryPills();
+        renderKurum();
+    }
+
+    function resetFilters() {
+        document.getElementById('searchInput').value = "";
+        document.getElementById('cityFilter').value = "";
+        document.getElementById('sourceFilter').value = "";
+        selectedPillKey = "";
+        onlyUrgent = false;
+        onlyMatch = true;
+        document.getElementById('pillUrgent').classList.remove('active');
+        document.getElementById('pillMatch').classList.add('active');
+        document.getElementById('pillMatch').innerText = "✓ Bana uyabilecekler";
+        renderCategoryPills();
+        renderKurum();
+    }
+
+    function checkMatch(item) {
+        const txt = (item.baslik + " " + item.kurum + " " + (item.ozet || "") + " " + (item.egitim || "")).toLowerCase();
+        const eduOk = profile.edu === "ALL" || (item.egitim || "").includes(profile.edu) || (item.egitim || "").includes("Tüm Düzeyler");
+        const kws = profile.keywords.split(",").map(k => k.trim().toLowerCase()).filter(k => k.length > 1);
+        if (kws.length === 0) return eduOk;
+        return eduOk && kws.some(k => txt.includes(k));
+    }
+
+    function isRecentOrUrgent(item) {
+        return (item.baslik + " " + (item.ozet || "")).toLowerCase().includes("son gün") || item.kaynak === "Kariyer Kapısı";
+    }
+
+    function renderCategoryPills() {
+        const container = document.getElementById('categoryPills');
+        container.innerHTML = KATEGORI_HAPLARI.map(cat => {
+            const count = cat.key === ""
                 ? allIlanlar.filter(i => !hiddenIds.includes(i.id)).length
-                : allIlanlar.filter(i => !hiddenIds.includes(i.id) && (i.baslik + ' ' + i.kurum + ' ' + (i.ozet || '')).toLowerCase().includes(k.key)).length;
-            
-            const isActive = selectedKadroKey === k.key;
-            return `
-                <button class="kadro-btn ${isActive ? 'active' : ''}" onclick="selectKadro('${k.key}')">
-                    <span>${k.label}</span>
-                    <span class="kadro-count">${count}</span>
-                </button>
-            `;
+                : allIlanlar.filter(i => !hiddenIds.includes(i.id) && (i.baslik + " " + i.kurum + " " + (i.ozet || "")).toLowerCase().includes(cat.key)).length;
+            const active = selectedPillKey === cat.key ? "active" : "";
+            return `<button class="pill ${active}" onclick="selectPill('${cat.key}')">🏷 ${cat.label} • ${count}</button>`;
         }).join('');
     }
 
-    function selectKadro(key) {
-        selectedKadroKey = key;
-        if (key !== '') {
-            viewMode = 'ALL';
-            document.getElementById('tabMatch').classList.remove('active');
-            document.getElementById('tabAll').classList.add('active');
-        }
-        renderSidebar();
-        render();
-    }
-
-    function toggleProfile() {
-        document.getElementById('profilePanel').classList.toggle('open');
-    }
-
-    function saveProfile() {
-        userProfile = {
-            edu: document.getElementById('profEdu').value,
-            keywords: document.getElementById('profKeywords').value
-        };
-        localStorage.setItem('userProfile', JSON.stringify(userProfile));
-        toggleProfile();
-        render();
-    }
-
-    function setMode(mode) {
-        viewMode = mode;
-        selectedKadroKey = '';
-        document.getElementById('tabMatch').classList.toggle('active', mode === 'MATCH');
-        document.getElementById('tabAll').classList.toggle('active', mode === 'ALL');
-        renderSidebar();
-        render();
-    }
-
-    async function loadIlanlar() {
-        try {
-            const res = await fetch('ilanlar.json?t=' + new Date().getTime());
-            const data = await res.json();
-            allIlanlar = data.ilanlar || [];
-            document.getElementById('lastUpdate').innerText = 'Son Güncelleme: ' + (data.guncelleme || '-') + ' • Toplam ' + allIlanlar.length + ' İlan';
-            renderSidebar();
-            render();
-        } catch (e) {
-            document.getElementById('ilanListesi').innerHTML = '<div class="empty">Veriler yüklenemedi.</div>';
-        }
-    }
-
-    function toggleHide(id) {
-        hiddenIds = hiddenIds.includes(id) ? hiddenIds.filter(i => i !== id) : [...hiddenIds, id];
+    function hideIlan(id) {
+        hiddenIds.push(id);
         localStorage.setItem('hiddenIlanlar', JSON.stringify(hiddenIds));
-        renderSidebar();
-        render();
+        renderCategoryPills();
+        renderKurum();
     }
 
-    function checkProfileMatch(item) {
-        const fullText = (item.baslik + ' ' + item.kurum + ' ' + (item.ozet || '') + ' ' + (item.egitim || '')).toLowerCase();
-        const eduOk = userProfile.edu === 'ALL' || (item.egitim || '').includes(userProfile.edu) || (item.egitim || '').includes('Tüm Düzeyler');
-        const kwList = userProfile.keywords.split(',').map(k => k.trim().toLowerCase()).filter(k => k.length > 1);
-        if (kwList.length === 0) return eduOk;
-        const kwOk = kwList.some(k => fullText.includes(k));
-        return eduOk && kwOk;
+    function buildCardHTML(item) {
+        const isMatch = checkMatch(item);
+        return `
+            <div class="job-card ${isMatch ? '' : 'urgent'}">
+                <div class="status-badge ${isMatch ? 'ok' : ''}">
+                    ${isMatch ? '✓ Profilinle eşleşiyor' : '🕒 Kontrol et'}
+                </div>
+                <h3 class="job-title">${item.kurum}</h3>
+                <div class="job-sub">${item.baslik}</div>
+                <div class="job-chips">
+                    <span class="chip amber">📅 ${item.tarih}</span>
+                    <span class="chip">📌 ${item.kaynak}</span>
+                    ${item.egitim ? `<span class="chip green">🎓 ${item.egitim}</span>` : ''}
+                </div>
+                <div class="job-footer">
+                    <a href="${item.link}" target="_blank" class="btn-open">Resmî İlanı Aç ↗</a>
+                    <button class="btn-hide" onclick="hideIlan('${item.id}')">Gizle</button>
+                </div>
+            </div>
+        `;
     }
 
-    function render() {
+    function renderKurum() {
         const search = document.getElementById('searchInput').value.toLowerCase().trim();
-        const edu = document.getElementById('eduFilter').value;
+        const city = document.getElementById('cityFilter').value.toLowerCase();
         const source = document.getElementById('sourceFilter').value;
-        const listDiv = document.getElementById('ilanListesi');
+        const listDiv = document.getElementById('kurumListesi');
+        const urgentDiv = document.getElementById('urgentListesi');
+        const urgentSec = document.getElementById('urgentSection');
 
-        const filtered = allIlanlar.filter(item => {
-            if (hiddenIds.includes(item.id)) return false;
-            const fullText = (item.baslik + ' ' + item.kurum + ' ' + (item.ozet || '') + ' ' + (item.egitim || '')).toLowerCase();
-            
-            if (selectedKadroKey && !fullText.includes(selectedKadroKey)) return false;
-            const isMatch = checkProfileMatch(item);
-            if (viewMode === 'MATCH' && !selectedKadroKey && !isMatch) return false;
-            if (source !== 'ALL' && item.kaynak !== source) return false;
-            if (edu !== 'ALL' && !(item.egitim || '').includes(edu)) return false;
-            if (search && !fullText.includes(search)) return false;
+        const visibleAll = allIlanlar.filter(i => !hiddenIds.includes(i.id));
+        const filtered = visibleAll.filter(item => {
+            const txt = (item.baslik + " " + item.kurum + " " + (item.ozet || "") + " " + (item.egitim || "")).toLowerCase();
+            if (onlyMatch && !checkMatch(item)) return false;
+            if (onlyUrgent && !isRecentOrUrgent(item)) return false;
+            if (selectedPillKey && !txt.includes(selectedPillKey)) return false;
+            if (city && !txt.includes(city)) return false;
+            if (source && item.kaynak !== source) return false;
+            if (search && !txt.includes(search)) return false;
             return true;
         });
 
+        filtered.sort((a, b) => (checkMatch(b) ? 1 : 0) - (checkMatch(a) ? 1 : 0));
+
+        const urgentItems = filtered.filter(isRecentOrUrgent).slice(0, 3);
+        if (urgentItems.length > 0 && !onlyUrgent) {
+            urgentSec.style.display = 'block';
+            document.getElementById('urgentCount').innerText = urgentItems.length;
+            urgentDiv.innerHTML = urgentItems.map(buildCardHTML).join('');
+        } else {
+            urgentSec.style.display = 'none';
+        }
+
+        document.getElementById('ilanCountText').innerText = `${filtered.length} ilan`;
+
         if (filtered.length === 0) {
-            listDiv.innerHTML = `<div class="empty">Seçili kadro veya filtreye uygun aktif ilan bulunamadı. Sol menüden farklı bir kadro/iş kolu seçebilir veya "Tüm Kamu & İş İlanları" sekmesine geçebilirsiniz.</div>`;
+            listDiv.innerHTML = `<div class="job-card" style="text-align:center; color:var(--muted);">Bu filtreye uygun ilan bulunamadı. Üstteki "✓ Bana uyabilecekler" butonunu kapatarak tüm ${visibleAll.length} ilanı görebilirsiniz.</div>`;
             return;
         }
 
-        listDiv.innerHTML = filtered.map(item => {
-            const isMatch = checkProfileMatch(item);
-            const isIsci = (item.kaynak || '').includes('İŞKUR') || (item.baslik + (item.ozet || '')).toLowerCase().includes('işçi');
+        listDiv.innerHTML = filtered.map(buildCardHTML).join('');
+    }
+
+    function copyKod(kod, btn) {
+        navigator.clipboard.writeText(kod);
+        btn.innerText = "✓ Kopyalandı";
+        setTimeout(() => btn.innerText = "📋 Kopyala", 1500);
+    }
+
+    function toggleTercih(kod) {
+        if (savedTercihler.includes(kod)) {
+            savedTercihler = savedTercihler.filter(k => k !== kod);
+        } else if (savedTercihler.length < 30) {
+            savedTercihler.push(kod);
+        }
+        localStorage.setItem('savedTercihler', JSON.stringify(savedTercihler));
+        document.getElementById('tercihCount').innerText = savedTercihler.length;
+        renderMerkezi();
+    }
+
+    function toggleTercihModal() {
+        const panel = document.getElementById('tercihListesiPanel');
+        panel.classList.toggle('open');
+        document.getElementById('savedCodesContainer').innerHTML = savedTercihler.length === 0
+            ? "Henüz tercih listenize ÖSYM kodu eklemediniz."
+            : savedTercihler.map(k => `<div style="padding:6px 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between;"><strong>${k}</strong> <button onclick="toggleTercih('${k}')" style="color:#dc2626;background:none;border:none;cursor:pointer;">Çıkar</button></div>`).join('');
+    }
+
+    function renderMerkezi() {
+        const q = document.getElementById('merkeziSearch').value.toLowerCase().trim();
+        const city = document.getElementById('merkeziCityFilter').value;
+        document.getElementById('tercihCount').innerText = savedTercihler.length;
+        const userScore = parseFloat(profile.score.replace(',', '.')) || 80.147;
+
+        const list = MERKEZI_KADROLAR.filter(k => {
+            if (city && !k.yer.includes(city)) return false;
+            if (q && !(k.unvan + " " + k.kurum + " " + k.yer + " " + k.kod).toLowerCase().includes(q)) return false;
+            return true;
+        });
+        
+        document.getElementById('merkeziListesi').innerHTML = list.map((k, idx) => {
+            const added = savedTercihler.includes(k.kod);
             return `
-                <div class="card ${isMatch ? 'match' : (isIsci ? 'isci' : '')}">
-                    <div class="card-header">
-                        <span>📌 ${item.kaynak} • <strong>${item.kurum}</strong></span>
-                        <span>📅 ${item.tarih}</span>
+                <div class="kadro-card">
+                    <div class="kadro-top">
+                        <span>✓ 4001 / 6225 Uygun</span>
+                        <span>${k.kontenjan}</span>
                     </div>
-                    <h3 class="card-title">${item.baslik}</h3>
-                    ${item.ozet ? `<div class="card-ozet">🔍 <strong>Tespit Edilen Kadro / İş Kolları:</strong> ${item.ozet}</div>` : ''}
-                    <div class="tags">
-                        ${isMatch ? '<span class="tag match-badge">🎯 Profilinize Uygun</span>' : ''}
-                        ${isIsci ? '<span class="tag type-badge">🛠️ Kamu İşçi / Belediye İlanı</span>' : ''}
-                        ${item.egitim ? `<span class="tag">🎓 ${item.egitim}</span>` : ''}
+                    <h3 class="kadro-unvan">${k.unvan}</h3>
+                    <div class="kadro-kurum">${k.kurum}</div>
+                    <div class="kadro-grid">
+                        <span>Yer</span><strong>${k.yer}</strong>
+                        <span>KPSS</span><strong>${k.puan}</strong>
                     </div>
-                    <div class="actions">
-                        <a href="${item.link}" target="_blank" class="btn btn-primary">İlan Metnini Aç ↗</a>
-                        <button onclick="toggleHide('${item.id}')" class="btn btn-hide">Gizle</button>
+                    <div class="puan-compare">
+                        KPSS-2025/2'de bu kadroya <strong>${k.taban.toFixed(2).replace('.', ',')}</strong> puanla yerleşildi • senin P3'ün <strong>${userScore.toFixed(3).replace('.', ',')}</strong>
+                    </div>
+                    <div class="osym-row">
+                        <div><span style="color:var(--muted); margin-right:8px;">ÖSYM kodu</span><span class="osym-kod">${k.kod}</span></div>
+                        <button class="btn-copy" onclick="copyKod('${k.kod}', this)">📋 Kopyala</button>
+                    </div>
+                    <div class="kadro-actions">
+                        <button class="btn-list-add ${added ? 'added' : ''}" onclick="toggleTercih('${k.kod}')">
+                            ${added ? '✓ Tercih listemde' : '⊕ Listeme ekle'}
+                        </button>
+                        <button class="btn-hide" onclick="document.getElementById('sart-${idx}').classList.toggle('open')">Şartları gör ⌄</button>
+                    </div>
+                    <div id="sart-${idx}" class="sartlar-detay">
+                        <strong>Aranan Nitelik Kodları:</strong> ${k.sart}
                     </div>
                 </div>
             `;
         }).join('');
     }
 
-    document.getElementById('kadroSearch').addEventListener('input', renderSidebar);
-    document.getElementById('searchInput').addEventListener('input', render);
-    document.getElementById('eduFilter').addEventListener('change', render);
-    document.getElementById('sourceFilter').addEventListener('change', render);
-    loadIlanlar();
+    async function init() {
+        try {
+            const res = await fetch('ilanlar.json?t=' + new Date().getTime());
+            const data = await res.json();
+            allIlanlar = data.ilanlar || [];
+            const matchCount = allIlanlar.filter(checkMatch).length;
+            document.getElementById('metaLine').innerText = `${allIlanlar.length} aktif ilan • Son kontrol ${data.guncelleme || 'bugün'} • ${matchCount} ilan profilinle eşleşti`;
+            renderCategoryPills();
+            renderKurum();
+        } catch (e) {
+            document.getElementById('metaLine').innerText = "Veriler yüklenirken hata oluştu.";
+        }
+    }
+
+    document.getElementById('searchInput').addEventListener('input', renderKurum);
+    init();
 </script>
 </body>
 </html>

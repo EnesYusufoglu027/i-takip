@@ -7,6 +7,12 @@ import urllib.request
 import urllib.parse
 from bs4 import BeautifulSoup
 
+# scraper.py başına ekle
+try:
+    from curl_cffi import requests as curl_requests
+except ImportError:
+    curl_requests = None
+    
 try:
     import requests
 except ImportError:

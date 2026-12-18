@@ -313,6 +313,7 @@ def kariyer_kapisi_tara():
                 for item in yanit["searchIlan"]:
                     baslik = item.get("ilanBaslik", "")
                     kurum = item.get("kurumAdi", "")
+                    guid = item.get("guid", "")
                     if not baslik:
                         continue
 
@@ -323,7 +324,13 @@ def kariyer_kapisi_tara():
                         tarih = datetime.now().strftime("%d.%m.%Y")
 
                     analiz = analiz_et(baslik + " " + kurum, zorunlu_kabul=True)
-                    ilan_id = hashlib.md5(f"kk-{item.get('guid', baslik)}".encode()).hexdigest()[:10]
+                    ilan_id = hashlib.md5(f"kk-{guid or baslik}".encode()).hexdigest()[:10]
+
+                    # Doğru detay linki: IlanDetay?i={guid}
+                    if guid:
+                        link = f"https://kariyerkapisi.gov.tr/IlanDetay?i={guid}"
+                    else:
+                        link = "https://kariyerkapisi.gov.tr/isealim"
 
                     ilanlar.append({
                         "id": ilan_id,
@@ -333,7 +340,7 @@ def kariyer_kapisi_tara():
                         "tarih": tarih,
                         "egitim": analiz["egitim"],
                         "ozet": f"{item.get('ilanTuru', '')} - {item.get('birimAdi', '')}".strip(" -")[:200],
-                        "link": "https://kariyerkapisi.gov.tr/isealim",
+                        "link": link,
                     })
 
                 print(f"[KK] {len(ilanlar)} ilan API'den alındı")
@@ -482,7 +489,6 @@ def iskur_kurumdisi_tara():
 
                 if sayfa_no < MAX_SAYFA:
                     try:
-                        # "Sonraki Sayfa" butonuna bas
                         sonraki = page.locator("#ctl04_ctlDataPagerDetay_btnNext")
                         if sonraki.count() == 0:
                             print("[İŞKUR] Sonraki Sayfa butonu yok, dur.")

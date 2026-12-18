@@ -7,16 +7,15 @@ import urllib.request
 import urllib.parse
 from bs4 import BeautifulSoup
 
-# scraper.py başına ekle
-try:
-    from curl_cffi import requests as curl_requests
-except ImportError:
-    curl_requests = None
-    
 try:
     import requests
 except ImportError:
     requests = None
+
+try:
+    from curl_cffi import requests as curl_requests
+except ImportError:
+    curl_requests = None
 
 PROFIL_EGITIM = "lisans"
 PROFIL_KELIMELERI = [
@@ -61,6 +60,36 @@ def telegram_gonder(mesaj):
 
 
 def get_html(url):
+    """
+    HTML çekme — önce curl_cffi (Cloudflare bypass), sonra requests, sonra urllib dener.
+    """
+    # 1. curl_cffi (Chrome taklidi — en güvenilir)
+    if curl_requests is not None:
+        try:
+            r = curl_requests.get(url, impersonate="chrome124", timeout=20)
+            if r.status_code == 200:
+                return r.text
+        except Exception:
+            pass
+
+    # 2. requests
+    if requests is not None:
+        try:
+            r = requests.get(
+                url,
+                headers={
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7'
+                },
+                timeout=20
+            )
+            if r.status_code == 200:
+                return r.text
+        except Exception:
+            pass
+
+    # 3. urllib (fallback)
     try:
         req = urllib.request.Request(
             url,
@@ -109,30 +138,26 @@ def analiz_et(metin, zorunlu_kabul=False):
 
 
 # ============================================================
-# KAYNAK 1: ilan.gov.tr (REST API — stabil çalışıyor)
+# KAYNAK 1: ilan.gov.tr (REST API — curl_cffi ile Cloudflare bypass)
 # ============================================================
 def ilan_gov_tr_cek(ats=5, max_ilan=100):
     """
     ilan.gov.tr API'sinden personel alımı ilanlarını çeker.
     ats=5 → Personel Alımı kategorisi
+    curl_cffi ile Chrome tarayıcı taklidi yaparak Cloudflare engelini aşar.
     """
-    if requests is None:
-        print("[ilan.gov.tr] requests kütüphanesi yok, atlanıyor")
+    if curl_requests is None:
+        print("[ilan.gov.tr] curl_cffi kütüphanesi yok, atlanıyor")
         return []
 
     url = "https://www.ilan.gov.tr/api/api/services/app/Ad/AdsByFilter"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "application/json, text/plain, */*",
-        "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8",
-        "Content-Type": "application/json",
-        "Origin": "https://www.ilan.gov.tr",
-        "Referer": "https://www.ilan.gov.tr/",
-    }
 
     ilanlar = []
     skip = 0
     sayfa_boyutu = 12
+
+    # Chrome tarayıcısını taklit eden oturum (TLS parmak izi dahil)
+    session = curl_requests.Session(impersonate="chrome124")
 
     while len(ilanlar) < max_ilan:
         payload = {
@@ -142,7 +167,18 @@ def ilan_gov_tr_cek(ats=5, max_ilan=100):
         }
 
         try:
-            r = requests.post(url, json=payload, headers=headers, timeout=20)
+            r = session.post(
+                url,
+                json=payload,
+                headers={
+                    "Accept": "application/json, text/plain, */*",
+                    "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8",
+                    "Content-Type": "application/json",
+                    "Origin": "https://www.ilan.gov.tr",
+                    "Referer": "https://www.ilan.gov.tr/",
+                },
+                timeout=20
+            )
             if r.status_code != 200:
                 print(f"[ilan.gov.tr] HTTP {r.status_code} — durduruldu")
                 break
@@ -236,7 +272,7 @@ def resmi_gazete_tara():
 
 
 # ============================================================
-# KAYNAK 3: Kariyer Kapısı (şu an boş dönebilir — sonra düzelteceğiz)
+# KAYNAK 3: Kariyer Kapısı (SPA — sonra API endpoint'i bulacağız)
 # ============================================================
 def kariyer_kapisi_tara():
     ilanlar = []
@@ -322,7 +358,7 @@ def main():
     except Exception:
         mevcut_ilanlar = []
 
-    # Her kaynak hata toleranslı çağrılıyor — biri çökerse diğerleri devam eder
+    # Her kaynak hata toleranslı çağrılıyor
     yeni_ilanlar = []
     for kaynak_fn, ad in [
         (lambda: ilan_gov_tr_cek(ats=5, max_ilan=100), "ilan.gov.tr"),

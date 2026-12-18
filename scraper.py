@@ -2,6 +2,8 @@ import os
 import json
 import ssl
 import hashlib
+import tempfile
+import re
 from datetime import datetime, timedelta
 import urllib.request
 import urllib.parse
@@ -13,9 +15,9 @@ except ImportError:
     requests = None
 
 try:
-    from curl_cffi import requests as curl_requests
+    from playwright.sync_api import sync_playwright
 except ImportError:
-    curl_requests = None
+    sync_playwright = None
 
 PROFIL_EGITIM = "lisans"
 PROFIL_KELIMELERI = [
@@ -60,45 +62,18 @@ def telegram_gonder(mesaj):
 
 
 def get_html(url):
-    """
-    HTML çekme — önce curl_cffi (Cloudflare bypass), sonra requests, sonra urllib dener.
-    """
-    # 1. curl_cffi (Chrome taklidi — en güvenilir)
-    if curl_requests is not None:
-        try:
-            r = curl_requests.get(url, impersonate="chrome124", timeout=20)
-            if r.status_code == 200:
-                return r.text
-        except Exception:
-            pass
-
-    # 2. requests
     if requests is not None:
         try:
-            r = requests.get(
-                url,
-                headers={
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                    'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7'
-                },
-                timeout=20
-            )
+            r = requests.get(url, headers={
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.8'
+            }, timeout=20)
             if r.status_code == 200:
                 return r.text
         except Exception:
             pass
-
-    # 3. urllib (fallback)
     try:
-        req = urllib.request.Request(
-            url,
-            headers={
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-                'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7'
-            }
-        )
+        req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36'})
         with urllib.request.urlopen(req, context=ctx, timeout=20) as response:
             raw = response.read()
             try:
@@ -116,7 +91,7 @@ def analiz_et(metin, zorunlu_kabul=False):
             return None
         if any(k in metin_kucuk for k in ["profesör", "doçent", "doktor öğretim üyesi"]) and not any(k in metin_kucuk for k in ["sözleşmeli personel", "657 sayılı", "4/b", "işçi", "büro personeli", "memur"]):
             return None
-        if not any(k in metin_kucuk for k in ["personel", "memur", "işçi", "kpss", "alım", "sınav", "kadro", "istihdam"]):
+        if not any(k in metin_kucuk for k in ["personel", "memur", "işçi", "kpss", "alım", "sınav", "kadro", "istihdam", "başkanlığı", "bakanlığı", "rektörlüğü", "müdürlüğü"]):
             return None
 
     egitimler = []
@@ -130,227 +105,405 @@ def analiz_et(metin, zorunlu_kabul=False):
         egitimler.append("İlköğretim")
 
     bulunanlar = [m.upper() for m in MESLEK_HAVUZU if m in metin_kucuk]
-
     return {
         "egitim": ", ".join(egitimler) if egitimler else "Tüm Düzeyler / Belirtilmemiş",
         "ozet": ", ".join(list(dict.fromkeys(bulunanlar))[:18]) if bulunanlar else "Kamu Personel / İşçi Alım İlanı"
     }
 
 
-# ============================================================
-# KAYNAK 1: ilan.gov.tr (REST API — curl_cffi ile Cloudflare bypass)
-# ============================================================
+def _ilan_gov_tr_donustur(ad):
+    try:
+        dt = datetime.fromisoformat(ad["publishStartDate"].replace("Z", "+00:00"))
+        tarih = dt.strftime("%d.%m.%Y")
+    except Exception:
+        tarih = datetime.now().strftime("%d.%m.%Y")
+
+    ozet_parcalari = []
+    for v in (ad.get("values") or []):
+        if v.get("value"):
+            ozet_parcalari.append(v["value"])
+    for f in (ad.get("adTypeFilters") or []):
+        if f.get("value"):
+            ozet_parcalari.append(f["value"])
+    if ad.get("addressCityName"):
+        ozet_parcalari.append(ad["addressCityName"])
+
+    ilan_id = hashlib.md5(f"ilangovtr-{ad['id']}".encode()).hexdigest()[:10]
+    return {
+        "id": ilan_id,
+        "kaynak": "ilan.gov.tr",
+        "kurum": (ad.get("advertiserName") or "Kamu Kurumu")[:65],
+        "baslik": ad.get("title", ""),
+        "tarih": tarih,
+        "egitim": "Tüm Düzeyler / Belirtilmemiş",
+        "ozet": ", ".join(dict.fromkeys(ozet_parcalari))[:200],
+        "link": f"https://www.ilan.gov.tr{ad['urlStr']}",
+    }
+
+
 def ilan_gov_tr_cek(ats=5, max_ilan=100):
-    """
-    ilan.gov.tr API'sinden personel alımı ilanlarını çeker.
-    ats=5 → Personel Alımı kategorisi
-    curl_cffi ile Chrome tarayıcı taklidi yaparak Cloudflare engelini aşar.
-    """
-    if curl_requests is None:
-        print("[ilan.gov.tr] curl_cffi kütüphanesi yok, atlanıyor")
+    print("\n=== ilan.gov.tr (Playwright) ===")
+    if sync_playwright is None:
+        print("[ilan.gov.tr] Playwright kurulu değil")
         return []
 
-    url = "https://www.ilan.gov.tr/api/api/services/app/Ad/AdsByFilter"
-
+    profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_ilangovtr")
+    os.makedirs(profil_dir, exist_ok=True)
     ilanlar = []
-    skip = 0
-    sayfa_boyutu = 12
 
-    # Chrome tarayıcısını taklit eden oturum (TLS parmak izi dahil)
-    session = curl_requests.Session(impersonate="chrome124")
-
-    while len(ilanlar) < max_ilan:
-        payload = {
-            "keys": {"ats": [ats]},
-            "skipCount": skip,
-            "maxResultCount": sayfa_boyutu,
-        }
-
-        try:
-            r = session.post(
-                url,
-                json=payload,
-                headers={
-                    "Accept": "application/json, text/plain, */*",
-                    "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.8",
-                    "Content-Type": "application/json",
-                    "Origin": "https://www.ilan.gov.tr",
-                    "Referer": "https://www.ilan.gov.tr/",
-                },
-                timeout=20
+    try:
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                user_data_dir=profil_dir, headless=False,
+                args=['--no-sandbox', '--disable-blink-features=AutomationControlled', '--disable-dev-shm-usage']
             )
-            if r.status_code != 200:
-                print(f"[ilan.gov.tr] HTTP {r.status_code} — durduruldu")
-                break
+            page = context.new_page()
 
-            data = r.json()
-            ads = data.get("result", {}).get("ads", [])
-            if not ads:
-                break
+            def on_response(response):
+                if "AdsByFilter" in response.url:
+                    try:
+                        data = response.json()
+                        ads = data.get("result", {}).get("ads", [])
+                        for ad in ads:
+                            ilanlar.append(_ilan_gov_tr_donustur(ad))
+                    except Exception:
+                        pass
 
-            for ad in ads:
+            page.on("response", on_response)
+
+            sayfa = 1
+            bos_sayfa = 0
+            while len(ilanlar) < max_ilan:
+                onceki_sayi = len(ilanlar)
+                url = f"https://www.ilan.gov.tr/ilan/tum-ilanlar/personel-alimi?ats={ats}&currentPage={sayfa}"
+                print(f"[ilan.gov.tr] Sayfa {sayfa} açılıyor...")
                 try:
-                    dt = datetime.fromisoformat(ad["publishStartDate"].replace("Z", "+00:00"))
-                    tarih = dt.strftime("%d.%m.%Y")
-                except Exception:
-                    tarih = datetime.now().strftime("%d.%m.%Y")
+                    page.goto(url, timeout=60000)
+                except Exception as e:
+                    print(f"[ilan.gov.tr] Sayfa {sayfa} açılamadı: {e}")
+                    break
 
-                ozet_parcalari = []
-                for v in (ad.get("values") or []):
-                    if v.get("value"):
-                        ozet_parcalari.append(v["value"])
-                for f in (ad.get("adTypeFilters") or []):
-                    if f.get("value"):
-                        ozet_parcalari.append(f["value"])
-                if ad.get("addressCityName"):
-                    ozet_parcalari.append(ad["addressCityName"])
+                if sayfa == 1:
+                    page.wait_for_timeout(12000)
+                else:
+                    page.wait_for_timeout(6000)
 
-                ilan_id = hashlib.md5(f"ilangovtr-{ad['id']}".encode()).hexdigest()[:10]
-                tam_link = f"https://www.ilan.gov.tr{ad['urlStr']}"
+                eklenen = len(ilanlar) - onceki_sayi
+                print(f"[ilan.gov.tr] Sayfa {sayfa} sonrası toplam: {len(ilanlar)} (+{eklenen})")
 
-                ilanlar.append({
-                    "id": ilan_id,
-                    "kaynak": "ilan.gov.tr",
-                    "kurum": (ad.get("advertiserName") or "Kamu Kurumu")[:65],
-                    "baslik": ad.get("title", ""),
-                    "tarih": tarih,
-                    "egitim": "Tüm Düzeyler / Belirtilmemiş",
-                    "ozet": ", ".join(dict.fromkeys(ozet_parcalari))[:200],
-                    "link": tam_link,
-                })
+                if eklenen == 0:
+                    bos_sayfa += 1
+                    if bos_sayfa >= 2:
+                        print("[ilan.gov.tr] 2 boş sayfa, dur.")
+                        break
+                else:
+                    bos_sayfa = 0
 
-            skip += sayfa_boyutu
+                sayfa += 1
+                if sayfa > 20:
+                    break
 
-        except Exception as e:
-            print(f"[ilan.gov.tr] Hata: {e}")
-            break
+            context.close()
+    except Exception as e:
+        print(f"[ilan.gov.tr] Hata: {e}")
 
-    print(f"[ilan.gov.tr] Toplam {len(ilanlar)} ilan çekildi")
-    return ilanlar
+    benzersiz = {i["id"]: i for i in ilanlar}
+    sonuc = list(benzersiz.values())[:max_ilan]
+    print(f"[ilan.gov.tr] Toplam {len(sonuc)} benzersiz ilan")
+    return sonuc
 
 
-# ============================================================
-# KAYNAK 2: Resmî Gazete (HTML/PDF — kısmen çalışıyor)
-# ============================================================
 def resmi_gazete_tara():
+    print("\n=== Resmî Gazete (Playwright) ===")
     ilanlar = []
-    for gun_farki in range(5):
-        hedef_tarih = datetime.now() - timedelta(days=gun_farki)
-        tarih_str = hedef_tarih.strftime("%d.%m.%Y")
-        yil, ay, gun_kod = hedef_tarih.strftime("%Y"), hedef_tarih.strftime("%m"), hedef_tarih.strftime("%Y%m%d")
-        url = f"https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/{yil}/{ay}/{gun_kod}-4.htm"
-        html = get_html(url)
-        if not html:
-            continue
-
-        soup = BeautifulSoup(html, 'html.parser')
-        for a in soup.find_all('a', href=True):
-            baslik = a.get_text(" ", strip=True)
-            href = a['href']
-            if len(baslik) < 10 or not href.lower().endswith('.htm'):
-                continue
-
-            tam_link = href if href.startswith('http') else f"https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/{yil}/{ay}/{href.lstrip('./')}"
-            detay_html = get_html(tam_link)
-            detay_metin = BeautifulSoup(detay_html, 'html.parser').get_text(" ", strip=True)
-
-            analiz = analiz_et(baslik + " " + detay_metin)
-            if analiz:
-                ilan_id = hashlib.md5(tam_link.encode()).hexdigest()[:10]
-                ilanlar.append({
-                    "id": ilan_id,
-                    "kaynak": "Resmî Gazete",
-                    "kurum": baslik[:65],
-                    "baslik": baslik,
-                    "tarih": tarih_str,
-                    "egitim": analiz["egitim"],
-                    "ozet": analiz["ozet"],
-                    "link": tam_link
-                })
-    print(f"[Resmî Gazete] Toplam {len(ilanlar)} ilan çekildi")
-    return ilanlar
-
-
-# ============================================================
-# KAYNAK 3: Kariyer Kapısı (SPA — sonra API endpoint'i bulacağız)
-# ============================================================
-def kariyer_kapisi_tara():
-    ilanlar = []
-    bugun = datetime.now().strftime("%d.%m.%Y")
-    url = "https://kariyerkapisi.gov.tr/isealim"
-    html = get_html(url)
-    if not html:
-        print("[Kariyer Kapısı] HTML alınamadı (JS ile yükleniyor olabilir)")
+    if sync_playwright is None:
         return ilanlar
 
-    soup = BeautifulSoup(html, 'html.parser')
-    for tr in soup.find_all('tr'):
-        cols = [td.get_text(" ", strip=True) for td in tr.find_all('td')]
-        if len(cols) >= 2:
-            kurum = cols[0]
-            baslik = cols[1]
-            if len(baslik) < 10:
-                continue
-            link_tag = tr.find('a', href=True)
-            tam_link = url
-            if link_tag:
-                href = link_tag['href']
-                tam_link = href if href.startswith('http') else f"https://kariyerkapisi.gov.tr{href}"
+    profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_rg")
+    os.makedirs(profil_dir, exist_ok=True)
 
-            analiz = analiz_et(kurum + " " + baslik, zorunlu_kabul=True)
-            ilan_id = hashlib.md5((kurum + baslik).encode()).hexdigest()[:10]
-            ilanlar.append({
-                "id": ilan_id,
-                "kaynak": "Kariyer Kapısı",
-                "kurum": kurum[:65],
-                "baslik": baslik,
-                "tarih": cols[2] if len(cols) > 2 else bugun,
-                "egitim": analiz["egitim"],
-                "ozet": analiz["ozet"],
-                "link": tam_link
-            })
-    print(f"[Kariyer Kapısı] Toplam {len(ilanlar)} ilan çekildi")
+    try:
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                user_data_dir=profil_dir, headless=False,
+                args=['--no-sandbox', '--disable-blink-features=AutomationControlled']
+            )
+            page = context.new_page()
+
+            for gun_farki in range(3):
+                hedef = datetime.now() - timedelta(days=gun_farki)
+                tarih_str = hedef.strftime("%d.%m.%Y")
+                yil, ay, gun_kod = hedef.strftime("%Y"), hedef.strftime("%m"), hedef.strftime("%Y%m%d")
+                url = f"https://www.resmigazete.gov.tr/ilanlar/eskiilanlar/{yil}/{ay}/{gun_kod}-4.htm"
+                try:
+                    r = page.goto(url, timeout=30000)
+                    page.wait_for_timeout(2000)
+                except Exception as e:
+                    print(f"[RG] {gun_kod}: hata {str(e)[:60]}")
+                    continue
+                if not r or r.status != 200:
+                    print(f"[RG] {gun_kod}: status {r.status if r else '?'}")
+                    continue
+
+                linkler = page.evaluate("""() => {
+                    return Array.from(document.querySelectorAll('a[href$=".pdf"]')).map(a => ({
+                        baslik: a.innerText.trim(),
+                        href: new URL(a.getAttribute('href'), location.href).href
+                    })).filter(x => x.baslik.length > 10);
+                }""")
+
+                eklenen = 0
+                for l in linkler:
+                    analiz = analiz_et(l["baslik"])
+                    if analiz:
+                        ilan_id = hashlib.md5(l["href"].encode()).hexdigest()[:10]
+                        ilanlar.append({
+                            "id": ilan_id,
+                            "kaynak": "Resmî Gazete",
+                            "kurum": l["baslik"][:65],
+                            "baslik": l["baslik"],
+                            "tarih": tarih_str,
+                            "egitim": analiz["egitim"],
+                            "ozet": analiz["ozet"],
+                            "link": l["href"],
+                        })
+                        eklenen += 1
+
+                print(f"[RG] {gun_kod}: {len(linkler)} link, +{eklenen} ilan (toplam {len(ilanlar)})")
+
+            context.close()
+    except Exception as e:
+        print(f"[RG] Hata: {e}")
+
+    print(f"[Resmî Gazete] Toplam {len(ilanlar)} ilan")
     return ilanlar
 
 
-# ============================================================
-# KAYNAK 4: İŞKUR (HTML — kısmen çalışıyor)
-# ============================================================
-def iskur_kurumdisi_tara():
+def kariyer_kapisi_tara():
+    print("\n=== Kariyer Kapısı (Playwright) ===")
     ilanlar = []
-    bugun = datetime.now().strftime("%d.%m.%Y")
-    urls = [
-        ("https://www.iskur.gov.tr/ilanlar/kurumdisi-kamu-isci-alim-ilanlari/", "İŞKUR Belediye / Kurum Dışı"),
-        ("https://www.iskur.gov.tr/ilanlar/kamu-is-ilanlari/", "İŞKUR Kamu İş İlanları")
-    ]
-    for url, kaynak_adi in urls:
-        html = get_html(url)
-        if not html:
-            continue
+    if sync_playwright is None:
+        return ilanlar
 
-        soup = BeautifulSoup(html, 'html.parser')
-        for a in soup.find_all('a', href=True):
-            baslik = a.get_text(" ", strip=True)
-            href = a['href']
-            if ('.pdf' in href.lower() or '/medya/' in href.lower() or '/ilan/' in href.lower()) and len(baslik) > 8:
-                tam_link = href if href.startswith('http') else f"https://www.iskur.gov.tr{href}"
-                analiz = analiz_et(baslik, zorunlu_kabul=True)
-                ilan_id = hashlib.md5(tam_link.encode()).hexdigest()[:10]
-                ilanlar.append({
-                    "id": ilan_id,
-                    "kaynak": kaynak_adi,
-                    "kurum": "Kamu / Yerel Yönetim",
-                    "baslik": baslik,
-                    "tarih": bugun,
-                    "egitim": analiz["egitim"],
-                    "ozet": "KAMU İŞÇİ, BELEDİYE, " + analiz["ozet"],
-                    "link": tam_link
-                })
-    print(f"[İŞKUR] Toplam {len(ilanlar)} ilan çekildi")
-    return ilanlar[:80]
+    profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_kk")
+    os.makedirs(profil_dir, exist_ok=True)
+
+    try:
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                user_data_dir=profil_dir, headless=False,
+                args=['--no-sandbox', '--disable-blink-features=AutomationControlled']
+            )
+            page = context.new_page()
+
+            kutu = {"yanit": None}
+            def on_response(r):
+                if "GetIseAlimPage" in r.url:
+                    try:
+                        kutu["yanit"] = r.json()
+                    except Exception:
+                        pass
+
+            page.on("response", on_response)
+            page.goto("https://kariyerkapisi.gov.tr/isealim", timeout=60000)
+            page.wait_for_timeout(10000)
+
+            yanit = kutu["yanit"]
+            if yanit and yanit.get("searchIlan"):
+                for item in yanit["searchIlan"]:
+                    baslik = item.get("ilanBaslik", "")
+                    kurum = item.get("kurumAdi", "")
+                    if not baslik:
+                        continue
+
+                    try:
+                        dt = datetime.fromisoformat(item.get("basTarih", "").replace("Z", "+00:00"))
+                        tarih = dt.strftime("%d.%m.%Y")
+                    except Exception:
+                        tarih = datetime.now().strftime("%d.%m.%Y")
+
+                    analiz = analiz_et(baslik + " " + kurum, zorunlu_kabul=True)
+                    ilan_id = hashlib.md5(f"kk-{item.get('guid', baslik)}".encode()).hexdigest()[:10]
+
+                    ilanlar.append({
+                        "id": ilan_id,
+                        "kaynak": "Kariyer Kapısı",
+                        "kurum": kurum[:65],
+                        "baslik": baslik,
+                        "tarih": tarih,
+                        "egitim": analiz["egitim"],
+                        "ozet": f"{item.get('ilanTuru', '')} - {item.get('birimAdi', '')}".strip(" -")[:200],
+                        "link": "https://kariyerkapisi.gov.tr/isealim",
+                    })
+
+                print(f"[KK] {len(ilanlar)} ilan API'den alındı")
+
+            context.close()
+    except Exception as e:
+        print(f"[KK] Hata: {e}")
+
+    print(f"[Kariyer Kapısı] Toplam {len(ilanlar)} ilan")
+    return ilanlar
+
+
+def iskur_ilan_satirini_ayristir(s):
+    yer_match = re.search(r'Çalışma Yeri:\s*([^)]+)', s)
+    yer = yer_match.group(1).strip() if yer_match else ""
+
+    no_match = re.search(r'(00\d{9})', s)
+    ilan_no = no_match.group(1) if no_match else ""
+
+    calisma_match = re.search(r'(Özel|Kamu)\s*/\s*(Daimi|Geçici)\s*/\s*(Tam Zamanlı|Kısmi|Proje)', s)
+    calisma = calisma_match.group(0) if calisma_match else ""
+
+    poz_match = re.search(r'(\d+)\s*Açık Pozisyon', s)
+    pozisyon = poz_match.group(1) + " pozisyon" if poz_match else ""
+
+    isyeri = ""
+    baslik = ""
+    if calisma_match:
+        once = s[:calisma_match.start()].strip()
+        kelimeler = once.split()
+        isyeri_kelimeler = []
+        for w in reversed(kelimeler):
+            if w.isupper() and len(w) > 1:
+                isyeri_kelimeler.insert(0, w)
+            else:
+                break
+        isyeri = " ".join(isyeri_kelimeler)[:60] if isyeri_kelimeler else ""
+        if isyeri:
+            baslik = once[:once.rfind(isyeri)].strip()
+        else:
+            baslik = once
+
+    return {
+        "baslik": baslik[:80],
+        "isyeri": isyeri or "İŞKUR",
+        "calisma": calisma,
+        "pozisyon": pozisyon,
+        "yer": yer,
+        "ilan_no": ilan_no,
+    }
+
+
+def iskur_kurumdisi_tara():
+    print("\n=== İŞKUR (Playwright + giriş) ===")
+    ilanlar = []
+    if sync_playwright is None:
+        return ilanlar
+
+    TC = os.environ.get("ISKUR_TC", "")
+    SIFRE = os.environ.get("ISKUR_SIFRE", "")
+    if not TC or not SIFRE:
+        print("[İŞKUR] ISKUR_TC / ISKUR_SIFRE env yok — girişsiz devam")
+
+    profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_iskur")
+    os.makedirs(profil_dir, exist_ok=True)
+    MAX_SAYFA = 10
+
+    try:
+        with sync_playwright() as p:
+            context = p.chromium.launch_persistent_context(
+                user_data_dir=profil_dir, headless=False,
+                args=['--no-sandbox', '--disable-blink-features=AutomationControlled']
+            )
+            page = context.new_page()
+
+            page.goto("https://esube.iskur.gov.tr/Istihdam/AcikIsIlanAra.aspx", timeout=60000)
+            page.wait_for_timeout(3000)
+
+            if TC and SIFRE:
+                try:
+                    page.locator("a:has-text('İş Arayan Girişi')").first.click()
+                    page.wait_for_timeout(1500)
+                    page.locator("#ctl04_ctlPageTop_ucUserLogin_ctlPersonalUserId").fill(TC)
+                    page.locator("#ctl04_ctlPageTop_ucUserLogin_ctlPersonalPassword").fill(SIFRE)
+                    page.locator("#ctl04_ctlPageTop_ucUserLogin_ctlPersonalLogin").click()
+                    page.wait_for_timeout(5000)
+                    hala_girisli = page.locator("a:has-text('İş Arayan Girişi')").count() > 0
+                    print(f"[İŞKUR] Giriş: {'❌ BAŞARISIZ' if hala_girisli else '✅ BAŞARILI'}")
+                    if not hala_girisli:
+                        page.goto("https://esube.iskur.gov.tr/Istihdam/AcikIsIlanAra.aspx", timeout=30000)
+                        page.wait_for_timeout(3000)
+                except Exception as e:
+                    print(f"[İŞKUR] Giriş hatası: {e}")
+
+            try:
+                page.locator("#ctl04_ctlAcikIsPageCommand_CommandItem_Search").click()
+                page.wait_for_timeout(10000)
+            except Exception as e:
+                print(f"[İŞKUR] Ara butonu tıklanamadı: {e}")
+                context.close()
+                return ilanlar
+
+            bugun = datetime.now().strftime("%d.%m.%Y")
+            gorulen_idler = set()
+
+            for sayfa_no in range(1, MAX_SAYFA + 1):
+                satirlar = page.evaluate("""() => {
+                    return Array.from(document.querySelectorAll('table tr')).map(tr => 
+                        tr.innerText.replace(/\\s+/g, ' ').trim()
+                    ).filter(t => t.length > 40);
+                }""")
+
+                eklenen = 0
+                for s in satirlar:
+                    if "Açık Pozisyon" not in s:
+                        continue
+
+                    parsed = iskur_ilan_satirini_ayristir(s)
+                    benzersiz_anahtar = f"{parsed['baslik']}-{parsed['isyeri']}-{parsed['ilan_no']}"
+                    ilan_id = hashlib.md5(f"iskur-{benzersiz_anahtar}".encode()).hexdigest()[:10]
+                    if ilan_id in gorulen_idler:
+                        continue
+                    gorulen_idler.add(ilan_id)
+
+                    analiz = analiz_et(parsed["baslik"] + " " + parsed["isyeri"], zorunlu_kabul=True)
+
+                    ozet_parca = []
+                    if parsed["calisma"]: ozet_parca.append(parsed["calisma"])
+                    if parsed["pozisyon"]: ozet_parca.append(parsed["pozisyon"])
+                    if parsed["yer"]: ozet_parca.append(f"Yer: {parsed['yer']}")
+                    if parsed["ilan_no"]: ozet_parca.append(f"İlan No: {parsed['ilan_no']}")
+
+                    ilanlar.append({
+                        "id": ilan_id,
+                        "kaynak": "İŞKUR Açık İş",
+                        "kurum": parsed["isyeri"][:65],
+                        "baslik": parsed["baslik"] or s[:80],
+                        "tarih": bugun,
+                        "egitim": analiz["egitim"],
+                        "ozet": " | ".join(ozet_parca)[:200],
+                        "link": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanAra.aspx",
+                    })
+                    eklenen += 1
+
+                print(f"[İŞKUR] Sayfa {sayfa_no}: +{eklenen} ilan (toplam {len(ilanlar)})")
+
+                if sayfa_no < MAX_SAYFA:
+                    try:
+                        # "Sonraki Sayfa" butonuna bas
+                        sonraki = page.locator("#ctl04_ctlDataPagerDetay_btnNext")
+                        if sonraki.count() == 0:
+                            print("[İŞKUR] Sonraki Sayfa butonu yok, dur.")
+                            break
+                        sonraki.click()
+                        page.wait_for_timeout(6000)
+                    except Exception as e:
+                        print(f"[İŞKUR] Sayfa geçişi hata: {e}")
+                        break
+
+            context.close()
+    except Exception as e:
+        print(f"[İŞKUR] Hata: {e}")
+
+    print(f"[İŞKUR] Toplam {len(ilanlar)} ilan")
+    return ilanlar
 
 
 def main():
+    print(f"🚀 Scraper başladı: {datetime.now().strftime('%d.%m.%Y %H:%M')}")
+
     try:
         with open("ilanlar.json", "r", encoding="utf-8") as f:
             eski_veri = json.load(f)
@@ -358,22 +511,21 @@ def main():
     except Exception:
         mevcut_ilanlar = []
 
-    # Her kaynak hata toleranslı çağrılıyor
     yeni_ilanlar = []
     for kaynak_fn, ad in [
         (lambda: ilan_gov_tr_cek(ats=5, max_ilan=100), "ilan.gov.tr"),
+        (resmi_gazete_tara, "Resmî Gazete"),
         (kariyer_kapisi_tara, "Kariyer Kapısı"),
         (iskur_kurumdisi_tara, "İŞKUR"),
-        (resmi_gazete_tara, "Resmî Gazete"),
     ]:
         try:
             yeni_ilanlar.extend(kaynak_fn())
         except Exception as e:
-            print(f"[{ad}] Kaynak tamamen çöktü, atlanıyor: {e}")
+            print(f"[{ad}] Kaynak çöktü: {e}")
 
     mevcut_idler = {item["id"] for item in mevcut_ilanlar}
-
     yeni_eklenen_sayisi = 0
+
     for ilan in yeni_ilanlar:
         if ilan["id"] not in mevcut_idler:
             mevcut_ilanlar.insert(0, ilan)
@@ -393,7 +545,7 @@ def main():
     with open("ilanlar.json", "w", encoding="utf-8") as f:
         json.dump(guncel_veri, f, ensure_ascii=False, indent=2)
 
-    print(f"✅ Tamamlandı: {yeni_eklenen_sayisi} yeni ilan eklendi, toplam {len(guncel_veri['ilanlar'])} ilan")
+    print(f"\n✅ TAMAMLANDI: {yeni_eklenen_sayisi} yeni ilan, toplam {len(guncel_veri['ilanlar'])} ilan")
 
 
 if __name__ == "__main__":

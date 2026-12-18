@@ -10,26 +10,32 @@
         :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --primary: #3b82f6; --green: #10b981; --purple: #8b5cf6; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; }
         .container { max-width: 900px; margin: 0 auto; }
-        header { border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-        h1 { font-size: 1.35rem; margin: 0; }
-        .quick-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-        .q-btn { background: #334155; color: #e2e8f0; border: none; padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; cursor: pointer; transition: 0.2s; }
-        .q-btn:hover, .q-btn.active { background: var(--primary); color: white; }
+        header { border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        h1 { font-size: 1.3rem; margin: 0; }
+        .btn-profile { background: var(--purple); color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+        .profile-panel { background: #1e293b; border: 1px solid var(--purple); border-radius: 12px; padding: 16px; margin-bottom: 16px; display: none; }
+        .profile-panel.open { display: block; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+        .form-group input, .form-group select { width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #334155; color: white; padding: 10px; border-radius: 8px; }
+        .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+        .tab-btn { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: var(--card); color: var(--muted); font-weight: 600; cursor: pointer; }
+        .tab-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
         .filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
         @media (max-width: 600px) { .filters { grid-template-columns: 1fr; } }
         input, select { background: var(--card); border: 1px solid #334155; color: var(--text); padding: 11px; border-radius: 8px; font-size: 0.95rem; }
         .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border-left: 4px solid var(--primary); }
-        .card.local { border-left-color: var(--green); }
+        .card.match { border-left-color: var(--green); background: linear-gradient(90deg, rgba(16,185,129,0.08) 0%, var(--card) 100%); }
         .card-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
         .card-title { font-size: 1.05rem; font-weight: 600; margin: 0 0 8px 0; line-height: 1.4; }
         .card-ozet { font-size: 0.88rem; color: #cbd5e1; margin: 0 0 12px 0; line-height: 1.45; background: rgba(15, 23, 42, 0.5); padding: 8px 10px; border-radius: 6px; }
         .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
         .tag { font-size: 0.75rem; padding: 3px 8px; border-radius: 6px; background: #334155; }
-        .tag.egitim { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
-        .tag.local { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .tag.match-badge { background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight: bold; }
         .actions { display: flex; gap: 8px; }
         .btn { padding: 8px 14px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 500; cursor: pointer; border: none; }
         .btn-primary { background: var(--primary); color: white; }
+        .btn-save { background: var(--green); color: white; padding: 10px 18px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; }
         .btn-hide { background: #334155; color: var(--muted); }
         .empty { text-align: center; color: var(--muted); padding: 40px 0; }
     </style>
@@ -38,24 +44,38 @@
 <div class="container">
     <header>
         <div>
-            <h1>🇹🇷 Kamu İlan Arama Motoru</h1>
+            <h1>🇹🇷 Kamu İlan Takip</h1>
             <small id="lastUpdate" style="color: var(--muted);">Yükleniyor...</small>
         </div>
-        <span id="toplamSayi" style="font-size: 0.85rem; color: var(--muted);">0 İlan</span>
+        <button class="btn-profile" onclick="toggleProfile()">👤 Profilim & Filtre Ayarlarım</button>
     </header>
 
-    <div class="quick-tags">
-        <button class="q-btn" onclick="setQuickSearch('')">Tümü</button>
-        <button class="q-btn" onclick="setQuickSearch('4001')">4001 / Genel Lisans</button>
-        <button class="q-btn" onclick="setQuickSearch('büro personeli')">Büro Personeli / Memur</button>
-        <button class="q-btn" onclick="setQuickSearch('makine mühendis')">Makine Mühendisliği</button>
-        <button class="q-btn" onclick="setQuickSearch('aşçı')">Aşçı / Aşçı Yardımcısı</button>
-        <button class="q-btn" onclick="setQuickSearch('güvenlik')">Özel Güvenlik</button>
-        <button class="q-btn" onclick="setQuickSearch('gaziantep')">Gaziantep</button>
+    <div id="profilePanel" class="profile-panel">
+        <h3 style="margin-top:0;">Kişisel Aday Profili</h3>
+        <div class="form-group">
+            <label>Eğitim Düzeyiniz</label>
+            <select id="profEdu">
+                <option value="ALL">Fark Etmez (Tümü)</option>
+                <option value="Lisans">Lisans (4 Yıllık)</option>
+                <option value="Ön Lisans">Ön Lisans (2 Yıllık)</option>
+                <option value="Ortaöğretim">Ortaöğretim (Lise)</option>
+                <option value="İlköğretim">İlköğretim / Kura</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>Bölüm, Unvan, Sertifika ve Şehirleriniz (Virgülle ayırarak yazın)</label>
+            <input type="text" id="profKeywords" placeholder="Örn: 4001, büro personeli, memur, 6225, gaziantep">
+        </div>
+        <button class="btn-save" onclick="saveProfile()">Profili Kaydet ve Uygula</button>
+    </div>
+
+    <div class="tabs">
+        <button id="tabMatch" class="tab-btn active" onclick="setMode('MATCH')">🎯 Bana Uygun İlanlar</button>
+        <button id="tabAll" class="tab-btn" onclick="setMode('ALL')">🌐 Tüm Kamu İlanları</button>
     </div>
 
     <div class="filters">
-        <input type="text" id="searchInput" placeholder="Bölüm, unvan, sertifika, şehir ara (Örn: makine, aşçı, 4001)...">
+        <input type="text" id="searchInput" placeholder="Anlık kelime ara (bölüm, sertifika, şehir)...">
         <select id="eduFilter">
             <option value="ALL">Tüm Eğitim Düzeyleri</option>
             <option value="Lisans">Lisans (4 Yıllık)</option>
@@ -66,8 +86,7 @@
         <select id="sourceFilter">
             <option value="ALL">Tüm Kaynaklar</option>
             <option value="Resmî Gazete">Resmî Gazete</option>
-            <option value="İŞKUR Kamu">İŞKUR (Belediye/Kurum Dışı)</option>
-            <option value="Kariyer Kapısı">Kariyer Kapısı</option>
+            <option value="Kamu İlan Portalı">Kamu İlan Portalı</option>
         </select>
     </div>
 
@@ -76,33 +95,59 @@
 
 <script>
     let allIlanlar = [];
+    let viewMode = 'MATCH';
     let hiddenIds = JSON.parse(localStorage.getItem('hiddenIlanlar') || '[]');
+    let userProfile = JSON.parse(localStorage.getItem('userProfile') || '{"edu":"Lisans","keywords":"4001, büro personeli, memur, gaziantep, zabıt katibi, yurt yönetim"}');
+
+    document.getElementById('profEdu').value = userProfile.edu;
+    document.getElementById('profKeywords').value = userProfile.keywords;
+
+    function toggleProfile() {
+        document.getElementById('profilePanel').classList.toggle('open');
+    }
+
+    function saveProfile() {
+        userProfile = {
+            edu: document.getElementById('profEdu').value,
+            keywords: document.getElementById('profKeywords').value
+        };
+        localStorage.setItem('userProfile', JSON.stringify(userProfile));
+        toggleProfile();
+        render();
+    }
+
+    function setMode(mode) {
+        viewMode = mode;
+        document.getElementById('tabMatch').classList.toggle('active', mode === 'MATCH');
+        document.getElementById('tabAll').classList.toggle('active', mode === 'ALL');
+        render();
+    }
 
     async function loadIlanlar() {
         try {
             const res = await fetch('ilanlar.json?t=' + new Date().getTime());
             const data = await res.json();
             allIlanlar = data.ilanlar || [];
-            document.getElementById('lastUpdate').innerText = 'Son Güncelleme: ' + (data.guncelleme || '-');
+            document.getElementById('lastUpdate').innerText = 'Son Kontrol: ' + (data.guncelleme || '-');
             render();
         } catch (e) {
             document.getElementById('ilanListesi').innerHTML = '<div class="empty">Veriler yüklenemedi.</div>';
         }
     }
 
-    function setQuickSearch(term) {
-        document.getElementById('searchInput').value = term;
+    function toggleHide(id) {
+        hiddenIds = hiddenIds.includes(id) ? hiddenIds.filter(i => i !== id) : [...hiddenIds, id];
+        localStorage.setItem('hiddenIlanlar', JSON.stringify(hiddenIds));
         render();
     }
 
-    function toggleHide(id) {
-        if (hiddenIds.includes(id)) {
-            hiddenIds = hiddenIds.filter(item => item !== id);
-        } else {
-            hiddenIds.push(id);
-        }
-        localStorage.setItem('hiddenIlanlar', JSON.stringify(hiddenIds));
-        render();
+    function checkProfileMatch(item) {
+        const fullText = (item.baslik + ' ' + item.kurum + ' ' + (item.ozet || '') + ' ' + (item.egitim || '')).toLowerCase();
+        const eduOk = userProfile.edu === 'ALL' || (item.egitim || '').includes(userProfile.edu) || (item.egitim || '').includes('Tüm Düzeyler');
+        const kwList = userProfile.keywords.split(',').map(k => k.trim().toLowerCase()).filter(k => k.length > 1);
+        if (kwList.length === 0) return eduOk;
+        const kwOk = kwList.some(k => fullText.includes(k));
+        return eduOk && kwOk;
     }
 
     function render() {
@@ -113,6 +158,8 @@
 
         const filtered = allIlanlar.filter(item => {
             if (hiddenIds.includes(item.id)) return false;
+            const isMatch = checkProfileMatch(item);
+            if (viewMode === 'MATCH' && !isMatch) return false;
             if (source !== 'ALL' && item.kaynak !== source) return false;
             if (edu !== 'ALL' && !(item.egitim || '').includes(edu)) return false;
             if (search) {
@@ -122,26 +169,24 @@
             return true;
         });
 
-        document.getElementById('toplamSayi').innerText = filtered.length + ' İlan Listeleniyor';
-
         if (filtered.length === 0) {
-            listDiv.innerHTML = '<div class="empty">Arama kriterlerinize uygun ilan bulunamadı.</div>';
+            listDiv.innerHTML = `<div class="empty">${viewMode === 'MATCH' ? 'Profilinize özel yeni ilan bulunamadı. "Tüm Kamu İlanları" sekmesine bakabilir veya profil kelimelerinizi genişletebilirsiniz.' : 'Arama kriterine uygun ilan bulunamadı.'}</div>`;
             return;
         }
 
         listDiv.innerHTML = filtered.map(item => {
-            const isLocal = /gaziantep|şehitkamil|şahinbey|kilis|kahramanmaraş|şanlıurfa|adıyaman/i.test(item.baslik + item.kurum + (item.ozet || ''));
+            const isMatch = checkProfileMatch(item);
             return `
-                <div class="card ${isLocal ? 'local' : ''}">
+                <div class="card ${isMatch ? 'match' : ''}">
                     <div class="card-header">
                         <span>📌 ${item.kaynak} • <strong>${item.kurum}</strong></span>
                         <span>📅 ${item.tarih}</span>
                     </div>
                     <h3 class="card-title">${item.baslik}</h3>
-                    ${item.ozet ? `<div class="card-ozet">🔍 <strong>Tespit Edilen Şartlar / Kadrolar:</strong> ${item.ozet}</div>` : ''}
+                    ${item.ozet ? `<div class="card-ozet">🔍 <strong>İçerik Özeti:</strong> ${item.ozet}</div>` : ''}
                     <div class="tags">
-                        ${item.egitim ? `<span class="tag egitim">🎓 ${item.egitim}</span>` : ''}
-                        ${isLocal ? '<span class="tag local">📍 Bölge İlanı</span>' : ''}
+                        ${isMatch ? '<span class="tag match-badge">🎯 Profilinize Uygun</span>' : ''}
+                        ${item.egitim ? `<span class="tag">🎓 ${item.egitim}</span>` : ''}
                     </div>
                     <div class="actions">
                         <a href="${item.link}" target="_blank" class="btn btn-primary">İlan Metnini Aç ↗</a>

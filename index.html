@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Türkiye Kamu İlan Arama Motoru</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1e293b">
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --primary: #3b82f6; --green: #10b981; --purple: #8b5cf6; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        header { border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+        h1 { font-size: 1.35rem; margin: 0; }
+        .quick-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+        .q-btn { background: #334155; color: #e2e8f0; border: none; padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; cursor: pointer; transition: 0.2s; }
+        .q-btn:hover, .q-btn.active { background: var(--primary); color: white; }
+        .filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+        @media (max-width: 600px) { .filters { grid-template-columns: 1fr; } }
+        input, select { background: var(--card); border: 1px solid #334155; color: var(--text); padding: 11px; border-radius: 8px; font-size: 0.95rem; }
+        .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border-left: 4px solid var(--primary); }
+        .card.local { border-left-color: var(--green); }
+        .card-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+        .card-title { font-size: 1.05rem; font-weight: 600; margin: 0 0 8px 0; line-height: 1.4; }
+        .card-ozet { font-size: 0.88rem; color: #cbd5e1; margin: 0 0 12px 0; line-height: 1.45; background: rgba(15, 23, 42, 0.5); padding: 8px 10px; border-radius: 6px; }
+        .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+        .tag { font-size: 0.75rem; padding: 3px 8px; border-radius: 6px; background: #334155; }
+        .tag.egitim { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
+        .tag.local { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .actions { display: flex; gap: 8px; }
+        .btn { padding: 8px 14px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 500; cursor: pointer; border: none; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-hide { background: #334155; color: var(--muted); }
+        .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <h1>🇹🇷 Kamu İlan Arama Motoru</h1>
+            <small id="lastUpdate" style="color: var(--muted);">Yükleniyor...</small>
+        </div>
+        <span id="toplamSayi" style="font-size: 0.85rem; color: var(--muted);">0 İlan</span>
+    </header>
+
+    <div class="quick-tags">
+        <button class="q-btn" onclick="setQuickSearch('')">Tümü</button>
+        <button class="q-btn" onclick="setQuickSearch('4001')">4001 / Genel Lisans</button>
+        <button class="q-btn" onclick="setQuickSearch('büro personeli')">Büro Personeli / Memur</button>
+        <button class="q-btn" onclick="setQuickSearch('makine mühendis')">Makine Mühendisliği</button>
+        <button class="q-btn" onclick="setQuickSearch('aşçı')">Aşçı / Aşçı Yardımcısı</button>
+        <button class="q-btn" onclick="setQuickSearch('güvenlik')">Özel Güvenlik</button>
+        <button class="q-btn" onclick="setQuickSearch('gaziantep')">Gaziantep</button>
+    </div>
+
+    <div class="filters">
+        <input type="text" id="searchInput" placeholder="Bölüm, unvan, sertifika, şehir ara (Örn: makine, aşçı, 4001)...">
+        <select id="eduFilter">
+            <option value="ALL">Tüm Eğitim Düzeyleri</option>
+            <option value="Lisans">Lisans (4 Yıllık)</option>
+            <option value="Ön Lisans">Ön Lisans (2 Yıllık)</option>
+            <option value="Ortaöğretim">Ortaöğretim (Lise)</option>
+            <option value="İlköğretim">İlköğretim / Kura</option>
+        </select>
+        <select id="sourceFilter">
+            <option value="ALL">Tüm Kaynaklar</option>
+            <option value="Resmî Gazete">Resmî Gazete</option>
+            <option value="İŞKUR Kamu">İŞKUR (Belediye/Kurum Dışı)</option>
+            <option value="Kariyer Kapısı">Kariyer Kapısı</option>
+        </select>
+    </div>
+
+    <div id="ilanListesi"></div>
+</div>
+
+<script>
+    let allIlanlar = [];
+    let hiddenIds = JSON.parse(localStorage.getItem('hiddenIlanlar') || '[]');
+
+    async function loadIlanlar() {
+        try {
+            const res = await fetch('ilanlar.json?t=' + new Date().getTime());
+            const data = await res.json();
+            allIlanlar = data.ilanlar || [];
+            document.getElementById('lastUpdate').innerText = 'Son Güncelleme: ' + (data.guncelleme || '-');
+            render();
+        } catch (e) {
+            document.getElementById('ilanListesi').innerHTML = '<div class="empty">Veriler yüklenemedi.</div>';
+        }
+    }
+
+    function setQuickSearch(term) {
+        document.getElementById('searchInput').value = term;
+        render();
+    }
+
+    function toggleHide(id) {
+        if (hiddenIds.includes(id)) {
+            hiddenIds = hiddenIds.filter(item => item !== id);
+        } else {
+            hiddenIds.push(id);
+        }
+        localStorage.setItem('hiddenIlanlar', JSON.stringify(hiddenIds));
+        render();
+    }
+
+    function render() {
+        const search = document.getElementById('searchInput').value.toLowerCase().trim();
+        const edu = document.getElementById('eduFilter').value;
+        const source = document.getElementById('sourceFilter').value;
+        const listDiv = document.getElementById('ilanListesi');
+
+        const filtered = allIlanlar.filter(item => {
+            if (hiddenIds.includes(item.id)) return false;
+            if (source !== 'ALL' && item.kaynak !== source) return false;
+            if (edu !== 'ALL' && !(item.egitim || '').includes(edu)) return false;
+            if (search) {
+                const fullText = (item.baslik + ' ' + item.kurum + ' ' + (item.ozet || '') + ' ' + (item.egitim || '')).toLowerCase();
+                if (!fullText.includes(search)) return false;
+            }
+            return true;
+        });
+
+        document.getElementById('toplamSayi').innerText = filtered.length + ' İlan Listeleniyor';
+
+        if (filtered.length === 0) {
+            listDiv.innerHTML = '<div class="empty">Arama kriterlerinize uygun ilan bulunamadı.</div>';
+            return;
+        }
+
+        listDiv.innerHTML = filtered.map(item => {
+            const isLocal = /gaziantep|şehitkamil|şahinbey|kilis|kahramanmaraş|şanlıurfa|adıyaman/i.test(item.baslik + item.kurum + (item.ozet || ''));
+            return `
+                <div class="card ${isLocal ? 'local' : ''}">
+                    <div class="card-header">
+                        <span>📌 ${item.kaynak} • <strong>${item.kurum}</strong></span>
+                        <span>📅 ${item.tarih}</span>
+                    </div>
+                    <h3 class="card-title">${item.baslik}</h3>
+                    ${item.ozet ? `<div class="card-ozet">🔍 <strong>Tespit Edilen Şartlar / Kadrolar:</strong> ${item.ozet}</div>` : ''}
+                    <div class="tags">
+                        ${item.egitim ? `<span class="tag egitim">🎓 ${item.egitim}</span>` : ''}
+                        ${isLocal ? '<span class="tag local">📍 Bölge İlanı</span>' : ''}
+                    </div>
+                    <div class="actions">
+                        <a href="${item.link}" target="_blank" class="btn btn-primary">İlan Metnini Aç ↗</a>
+                        <button onclick="toggleHide('${item.id}')" class="btn btn-hide">Gizle</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    document.getElementById('searchInput').addEventListener('input', render);
+    document.getElementById('eduFilter').addEventListener('change', render);
+    document.getElementById('sourceFilter').addEventListener('change', render);
+    loadIlanlar();
+</script>
+</body>
+</html>

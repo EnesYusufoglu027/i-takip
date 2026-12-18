@@ -1,15 +1,4 @@
 {
-  "guncelleme": "Kurulum Hazır - Bot Bekleniyor",
-  "ilanlar": [
-    {
-      "id": "ornek-1",
-      "kaynak": "Resmî Gazete",
-      "kurum": "Örnek Kamu Kurumu",
-      "baslik": "Sözleşmeli Büro Personeli, Makine Mühendisi ve Aşçı Yardımcısı Alımı",
-      "tarih": "18.12.2026",
-      "egitim": "Lisans, Ortaöğretim",
-      "ozet": "4001, BÜRO PERSONELİ, MAKİNE MÜHENDİS, AŞÇI YARDIMCISI, HİJYEN",
-      "link": "https://www.resmigazete.gov.tr"
-    }
-  ]
+  "guncelleme": "18.12.2026 09:54",
+  "ilanlar": []
 }

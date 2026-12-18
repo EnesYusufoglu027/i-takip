@@ -326,7 +326,6 @@ def kariyer_kapisi_tara():
                     analiz = analiz_et(baslik + " " + kurum, zorunlu_kabul=True)
                     ilan_id = hashlib.md5(f"kk-{guid or baslik}".encode()).hexdigest()[:10]
 
-                    # Doğru detay linki: IlanDetay?i={guid}
                     if guid:
                         link = f"https://kariyerkapisi.gov.tr/IlanDetay?i={guid}"
                     else:
@@ -529,8 +528,21 @@ def main():
         except Exception as e:
             print(f"[{ad}] Kaynak çöktü: {e}")
 
+    # Mevcut ilanların id -> link haritası (link güncellemesi için)
+    yeni_id_link = {i["id"]: i["link"] for i in yeni_ilanlar}
+
     mevcut_idler = {item["id"] for item in mevcut_ilanlar}
     yeni_eklenen_sayisi = 0
+    link_guncellenen = 0
+
+    # Mevcut ilanların linklerini güncelle
+    for item in mevcut_ilanlar:
+        if item["id"] in yeni_id_link and item.get("link") != yeni_id_link[item["id"]]:
+            item["link"] = yeni_id_link[item["id"]]
+            link_guncellenen += 1
+
+    if link_guncellenen > 0:
+        print(f"🔗 {link_guncellenen} ilanın linki güncellendi")
 
     for ilan in yeni_ilanlar:
         if ilan["id"] not in mevcut_idler:
@@ -551,7 +563,7 @@ def main():
     with open("ilanlar.json", "w", encoding="utf-8") as f:
         json.dump(guncel_veri, f, ensure_ascii=False, indent=2)
 
-    print(f"\n✅ TAMAMLANDI: {yeni_eklenen_sayisi} yeni ilan, toplam {len(guncel_veri['ilanlar'])} ilan")
+    print(f"\n✅ TAMAMLANDI: {yeni_eklenen_sayisi} yeni ilan, {link_guncellenen} link güncellendi, toplam {len(guncel_veri['ilanlar'])} ilan")
 
 
 if __name__ == "__main__":

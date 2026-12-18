@@ -1,0 +1,35 @@
+name: Kamu Ilanlarini Guncelle
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu Cek
+        uses: actions/checkout@v4
+
+      - name: Python Kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Kutuphaneleri Yukle
+        run: pip install beautifulsoup4
+
+      - name: Botu Calistir
+        run: python scraper.py
+
+      - name: Degisiklikleri Kaydet
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "KamuTakipBot"
+          git add ilanlar.json
+          git commit -m "Yeni ilanlar eklendi" || exit 0
+          git push

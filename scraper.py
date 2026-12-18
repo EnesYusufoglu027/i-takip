@@ -8,19 +8,29 @@ import urllib.parse
 from bs4 import BeautifulSoup
 
 PROFIL_EGITIM = "lisans"
-PROFIL_KELIMELERI = ["4001", "büro personeli", "memur", "gaziantep", "zabıt katibi", "yurt yönetim", "veri hazırlama", "vhki"]
+PROFIL_KELIMELERI = [
+    "4001", "6225", "memur", "büro personeli", "veri hazırlama", "vhki", "bilgisayar işletmeni",
+    "zabıt katibi", "icra katibi", "mübaşir", "infaz ve koruma", "yurt yönetim", "ambar", "ayniyat",
+    "enformasyon", "destek personeli", "koruma ve güvenlik", "güvenlik", "veznedar", "tahsildar",
+    "sürekli işçi", "kamu işçisi", "belediye", "gaziantep", "şehitkamil", "şahinbey",
+    "kilis", "kahramanmaraş", "şanlıurfa", "adıyaman", "matematik", "öğretmen"
+]
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
 ctx.verify_mode = ssl.CERT_NONE
 
 MESLEK_HAVUZU = [
-    "4001", "6225", "büro personeli", "memur", "veri hazırlama", "vhki", "bilgisayar işletmeni",
-    "makine mühendis", "inşaat mühendis", "elektrik", "bilgisayar mühendis", "endüstri mühendis",
-    "aşçı", "aşçı yardımcısı", "hijyen", "mutfak", "garson", "temizlik", "destek personeli",
-    "güvenlik", "koruma ve güvenlik", "şoför", "bekçi", "tekniker", "teknisyen",
+    "4001", "6225", "3001", "2001", "büro personeli", "memur", "veri hazırlama", "vhki", "bilgisayar işletmeni",
+    "ambar", "ayniyat", "muhasebe", "veznedar", "tahsildar", "enformasyon", "danışma", "hareket memuru", "apron",
+    "zabıta", "itfaiye", "mühendis", "makine mühendis", "inşaat mühendis", "elektrik", "bilgisayar mühendis",
+    "endüstri mühendis", "mimar", "tekniker", "teknisyen", "programcı", "çözümleyici",
+    "aşçı", "aşçı yardımcısı", "hijyen", "mutfak", "garson", "temizlik", "hizmetli", "destek personeli",
+    "güvenlik", "koruma ve güvenlik", "şoför", "operatör", "forklift", "bekçi", "kaloriferci",
+    "kaynak", "tornacı", "marangoz", "bakım", "beden işçisi", "bahçıvan", "sürekli işçi", "kamu işçisi",
     "zabıt katibi", "icra katibi", "mübaşir", "infaz ve koruma", "yurt yönetim",
-    "hemşire", "sağlık", "tıbbi sekreter", "sosyal çalışmacı", "psikolog", "öğretmen", "matematik",
+    "hemşire", "ebe", "sağlık", "tıbbi sekreter", "laborant", "paramedik", "att",
+    "sosyal çalışmacı", "psikolog", "diyetisyen", "fizyoterapist", "avukat", "öğretmen", "matematik",
     "belediye", "işçi", "sözleşmeli personel", "kpss"
 ]
 
@@ -42,8 +52,9 @@ def get_html(url):
         req = urllib.request.Request(
             url,
             headers={
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': 'tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7'
             }
         )
         with urllib.request.urlopen(req, context=ctx, timeout=20) as response:
@@ -55,12 +66,15 @@ def get_html(url):
     except Exception:
         return ""
 
-def analiz_et(metin):
+def analiz_et(metin, zorunlu_kabul=False):
     metin_kucuk = metin.lower()
-    if any(k in metin_kucuk for k in ["ihale ilanı", "taşınmaz satış", "icra müdürlüğünden", "mahkemesinden", "artırma ilanı"]):
-        return None
-    if any(k in metin_kucuk for k in ["profesör", "doçent", "doktor öğretim üyesi"]) and not any(k in metin_kucuk for k in ["sözleşmeli personel", "657 sayılı", "4/b", "işçi", "büro personeli", "memur"]):
-        return None
+    if not zorunlu_kabul:
+        if any(k in metin_kucuk for k in ["ihale ilanı", "taşınmaz satış", "icra müdürlüğünden", "mahkemesinden", "artırma ilanı"]):
+            return None
+        if any(k in metin_kucuk for k in ["profesör", "doçent", "doktor öğretim üyesi"]) and not any(k in metin_kucuk for k in ["sözleşmeli personel", "657 sayılı", "4/b", "işçi", "büro personeli", "memur"]):
+            return None
+        if not any(k in metin_kucuk for k in ["personel", "memur", "işçi", "kpss", "alım", "sınav", "kadro", "istihdam"]):
+            return None
 
     egitimler = []
     if any(k in metin_kucuk for k in ["lisans", "4001", "fakülte", "kpssp3"]):
@@ -73,12 +87,10 @@ def analiz_et(metin):
         egitimler.append("İlköğretim")
 
     bulunanlar = [m.upper() for m in MESLEK_HAVUZU if m in metin_kucuk]
-    if not any(k in metin_kucuk for k in ["personel", "memur", "işçi", "kpss", "alım", "sınav", "kadro"]):
-        return None
 
     return {
         "egitim": ", ".join(egitimler) if egitimler else "Tüm Düzeyler / Belirtilmemiş",
-        "ozet": ", ".join(list(dict.fromkeys(bulunanlar))[:15]) if bulunanlar else "Kamu Personel / İşçi Alım İlanı"
+        "ozet": ", ".join(list(dict.fromkeys(bulunanlar))[:18]) if bulunanlar else "Kamu Personel / İşçi Alım İlanı"
     }
 
 def resmi_gazete_tara():
@@ -118,6 +130,74 @@ def resmi_gazete_tara():
                 })
     return ilanlar
 
+def kariyer_kapisi_tara():
+    ilanlar = []
+    bugun = datetime.now().strftime("%d.%m.%Y")
+    url = "https://kariyerkapisi.gov.tr/isealim"
+    html = get_html(url)
+    if not html:
+        return ilanlar
+
+    soup = BeautifulSoup(html, 'html.parser')
+    for tr in soup.find_all('tr'):
+        cols = [td.get_text(" ", strip=True) for td in tr.find_all('td')]
+        if len(cols) >= 2:
+            kurum = cols[0]
+            baslik = cols[1]
+            if len(baslik) < 10:
+                continue
+            link_tag = tr.find('a', href=True)
+            tam_link = url
+            if link_tag:
+                href = link_tag['href']
+                tam_link = href if href.startswith('http') else f"https://kariyerkapisi.gov.tr{href}"
+            
+            analiz = analiz_et(kurum + " " + baslik, zorunlu_kabul=True)
+            ilan_id = hashlib.md5((kurum + baslik).encode()).hexdigest()[:10]
+            ilanlar.append({
+                "id": ilan_id,
+                "kaynak": "Kariyer Kapısı",
+                "kurum": kurum[:65],
+                "baslik": baslik,
+                "tarih": cols[2] if len(cols) > 2 else bugun,
+                "egitim": analiz["egitim"],
+                "ozet": analiz["ozet"],
+                "link": tam_link
+            })
+    return ilanlar
+
+def iskur_kurumdisi_tara():
+    ilanlar = []
+    bugun = datetime.now().strftime("%d.%m.%Y")
+    urls = [
+        ("https://www.iskur.gov.tr/ilanlar/kurumdisi-kamu-isci-alim-ilanlari/", "İŞKUR Belediye / Kurum Dışı"),
+        ("https://www.iskur.gov.tr/ilanlar/kamu-is-ilanlari/", "İŞKUR Kamu İş İlanları")
+    ]
+    for url, kaynak_adi in urls:
+        html = get_html(url)
+        if not html:
+            continue
+
+        soup = BeautifulSoup(html, 'html.parser')
+        for a in soup.find_all('a', href=True):
+            baslik = a.get_text(" ", strip=True)
+            href = a['href']
+            if ('.pdf' in href.lower() or '/medya/' in href.lower() or '/ilan/' in href.lower()) and len(baslik) > 8:
+                tam_link = href if href.startswith('http') else f"https://www.iskur.gov.tr{href}"
+                analiz = analiz_et(baslik, zorunlu_kabul=True)
+                ilan_id = hashlib.md5(tam_link.encode()).hexdigest()[:10]
+                ilanlar.append({
+                    "id": ilan_id,
+                    "kaynak": kaynak_adi,
+                    "kurum": "Kamu / Yerel Yönetim",
+                    "baslik": baslik,
+                    "tarih": bugun,
+                    "egitim": analiz["egitim"],
+                    "ozet": "KAMU İŞÇİ, BELEDİYE, " + analiz["ozet"],
+                    "link": tam_link
+                })
+    return ilanlar[:80]
+
 def main():
     try:
         with open("ilanlar.json", "r", encoding="utf-8") as f:
@@ -126,20 +206,20 @@ def main():
     except Exception:
         mevcut_ilanlar = []
 
-    yeni_ilanlar = resmi_gazete_tara()
+    yeni_ilanlar = kariyer_kapisi_tara() + iskur_kurumdisi_tara() + resmi_gazete_tara()
     mevcut_idler = {item["id"] for item in mevcut_ilanlar}
     
     for ilan in yeni_ilanlar:
         if ilan["id"] not in mevcut_idler:
             mevcut_ilanlar.insert(0, ilan)
             tam_metin = (ilan["baslik"] + " " + ilan["ozet"] + " " + ilan["egitim"]).lower()
-            if PROFIL_EGITIM in tam_metin and any(k in tam_metin for k in PROFIL_KELIMELERI):
-                msj = f"🚨 <b>Profilinize Uygun Yeni Kamu İlanı!</b>\n\n🏛 <b>Kurum:</b> {ilan['kurum']}\n🎓 <b>Eğitim:</b> {ilan['egitim']}\n🔍 <b>Detay:</b> {ilan['ozet']}\n\n🔗 <a href='{ilan['link']}'>İlan Metnini Aç</a>"
+            if (PROFIL_EGITIM in tam_metin or "tüm düzeyler" in tam_metin) and any(k in tam_metin for k in PROFIL_KELIMELERI):
+                msj = f"🚨 <b>Profilinize Uygun Yeni Kamu/İş İlanı!</b>\n\n📌 <b>Kaynak:</b> {ilan['kaynak']}\n🏛 <b>Kurum:</b> {ilan['kurum']}\n📝 <b>İlan:</b> {ilan['baslik']}\n\n🔗 <a href='{ilan['link']}'>İlanı Aç</a>"
                 telegram_gonder(msj)
 
     guncel_veri = {
         "guncelleme": datetime.now().strftime("%d.%m.%Y %H:%M"),
-        "ilanlar": mevcut_ilanlar[:400]
+        "ilanlar": mevcut_ilanlar[:500]
     }
 
     with open("ilanlar.json", "w", encoding="utf-8") as f:

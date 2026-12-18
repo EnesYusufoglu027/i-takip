@@ -3,55 +3,82 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Türkiye Kamu İlan Arama Motoru</title>
+    <title>Türkiye Kamu Memurluk & İşçi İlan Motoru</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#1e293b">
     <style>
-        :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --primary: #3b82f6; --green: #10b981; --purple: #8b5cf6; }
+        :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --primary: #3b82f6; --green: #10b981; --purple: #8b5cf6; --orange: #f59e0b; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; }
-        .container { max-width: 900px; margin: 0 auto; }
+        .container { max-width: 1200px; margin: 0 auto; }
         header { border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-        h1 { font-size: 1.3rem; margin: 0; }
-        .btn-profile { background: var(--purple); color: white; border: none; padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+        h1 { font-size: 1.35rem; margin: 0; }
+        .btn-profile { background: var(--purple); color: white; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
+        
+        /* Ana Yerlesim: Sol Sidebar + Sag Icerik */
+        .main-layout { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
+        @media (max-width: 850px) { .main-layout { grid-template-columns: 1fr; } }
+
+        /* Sol Yan Kadro & Meslek Filtre Kutusu */
+        .sidebar { background: var(--card); border: 1px solid #334155; border-radius: 12px; padding: 14px; position: sticky; top: 16px; }
+        .sidebar h3 { margin: 0 0 10px 0; font-size: 0.95rem; color: #e2e8f0; border-bottom: 1px solid #334155; padding-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .sidebar-tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+        .s-tab { flex: 1; padding: 6px; font-size: 0.78rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: var(--muted); cursor: pointer; font-weight: 600; }
+        .s-tab.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .sidebar-search { width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #334155; color: white; padding: 8px 10px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 10px; }
+        .kadro-list { max-height: 500px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
+        .kadro-list::-webkit-scrollbar { width: 5px; }
+        .kadro-list::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        .kadro-btn { text-align: left; background: transparent; border: none; color: #cbd5e1; padding: 7px 10px; border-radius: 6px; font-size: 0.84rem; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: 0.15s; }
+        .kadro-btn:hover { background: #334155; color: white; }
+        .kadro-btn.active { background: var(--primary); color: white; font-weight: 600; }
+        .kadro-count { font-size: 0.72rem; background: rgba(15, 23, 42, 0.7); padding: 2px 6px; border-radius: 10px; }
+
+        /* Profil Paneli */
         .profile-panel { background: #1e293b; border: 1px solid var(--purple); border-radius: 12px; padding: 16px; margin-bottom: 16px; display: none; }
         .profile-panel.open { display: block; }
         .form-group { margin-bottom: 12px; }
         .form-group label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
-        .form-group input, .form-group select { width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #334155; color: white; padding: 10px; border-radius: 8px; }
-        .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
-        .tab-btn { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: var(--card); color: var(--muted); font-weight: 600; cursor: pointer; }
+        .form-group input, .form-group select, .form-group textarea { width: 100%; box-sizing: border-box; background: #0f172a; border: 1px solid #334155; color: white; padding: 10px; border-radius: 8px; font-family: inherit; }
+
+        /* Ust Sekmeler ve Arama */
+        .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+        .tab-btn { flex: 1; min-width: 140px; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: var(--card); color: var(--muted); font-weight: 600; cursor: pointer; }
         .tab-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
         .filters { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
         @media (max-width: 600px) { .filters { grid-template-columns: 1fr; } }
-        input, select { background: var(--card); border: 1px solid #334155; color: var(--text); padding: 11px; border-radius: 8px; font-size: 0.95rem; }
+        input, select { background: var(--card); border: 1px solid #334155; color: var(--text); padding: 11px; border-radius: 8px; font-size: 0.92rem; }
+
+        /* Ilan Kartlari */
         .card { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border-left: 4px solid var(--primary); }
         .card.match { border-left-color: var(--green); background: linear-gradient(90deg, rgba(16,185,129,0.08) 0%, var(--card) 100%); }
-        .card-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+        .card.isci { border-left-color: var(--orange); }
+        .card-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; flex-wrap: wrap; gap: 4px; }
         .card-title { font-size: 1.05rem; font-weight: 600; margin: 0 0 8px 0; line-height: 1.4; }
-        .card-ozet { font-size: 0.88rem; color: #cbd5e1; margin: 0 0 12px 0; line-height: 1.45; background: rgba(15, 23, 42, 0.5); padding: 8px 10px; border-radius: 6px; }
+        .card-ozet { font-size: 0.86rem; color: #cbd5e1; margin: 0 0 12px 0; line-height: 1.45; background: rgba(15, 23, 42, 0.55); padding: 8px 10px; border-radius: 6px; }
         .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
         .tag { font-size: 0.75rem; padding: 3px 8px; border-radius: 6px; background: #334155; }
         .tag.match-badge { background: rgba(16, 185, 129, 0.2); color: #34d399; font-weight: bold; }
+        .tag.type-badge { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
         .actions { display: flex; gap: 8px; }
         .btn { padding: 8px 14px; border-radius: 8px; text-decoration: none; font-size: 0.85rem; font-weight: 500; cursor: pointer; border: none; }
         .btn-primary { background: var(--primary); color: white; }
         .btn-save { background: var(--green); color: white; padding: 10px 18px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; }
         .btn-hide { background: #334155; color: var(--muted); }
-        .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+        .empty { text-align: center; color: var(--muted); padding: 40px 16px; background: var(--card); border-radius: 12px; }
     </style>
 </head>
 <body>
 <div class="container">
     <header>
         <div>
-            <h1>🇹🇷 Kamu İlan Takip</h1>
+            <h1>🇹🇷 Kamu Memurluk & İşçi İlan Motoru</h1>
             <small id="lastUpdate" style="color: var(--muted);">Yükleniyor...</small>
         </div>
-        <button class="btn-profile" onclick="toggleProfile()">👤 Profilim & Filtre Ayarlarım</button>
+        <button class="btn-profile" onclick="toggleProfile()">👤 Profilim & Anahtar Kelimelerim</button>
     </header>
 
     <div id="profilePanel" class="profile-panel">
-        <h3 style="margin-top:0;">Kişisel Aday Profili</h3>
+        <h3 style="margin-top:0;">Kişisel Aday Profili (Memurluk + Kamu İşçi Alımları)</h3>
         <div class="form-group">
             <label>Eğitim Düzeyiniz</label>
             <select id="profEdu">
@@ -63,45 +90,158 @@
             </select>
         </div>
         <div class="form-group">
-            <label>Bölüm, Unvan, Sertifika ve Şehirleriniz (Virgülle ayırarak yazın)</label>
-            <input type="text" id="profKeywords" placeholder="Örn: 4001, büro personeli, memur, 6225, gaziantep">
+            <label>Takip Edilen Memurluk, İşçi Meslekleri, Sertifika ve Şehirler (Virgülle ayırın)</label>
+            <textarea id="profKeywords" rows="3"></textarea>
         </div>
         <button class="btn-save" onclick="saveProfile()">Profili Kaydet ve Uygula</button>
     </div>
 
-    <div class="tabs">
-        <button id="tabMatch" class="tab-btn active" onclick="setMode('MATCH')">🎯 Bana Uygun İlanlar</button>
-        <button id="tabAll" class="tab-btn" onclick="setMode('ALL')">🌐 Tüm Kamu İlanları</button>
-    </div>
+    <div class="main-layout">
+        <!-- SOL TARAFTAKI MEMURLUK & IS ILANLARI FILTRE KUTUSU -->
+        <aside class="sidebar">
+            <h3>
+                <span>📋 Kadro & İş İlanları</span>
+                <button onclick="selectKadro('')" style="background:none;border:none;color:#60a5fa;font-size:0.75rem;cursor:pointer;">Sıfırla</button>
+            </h3>
+            <div class="sidebar-tabs">
+                <button id="sTabAll" class="s-tab active" onclick="setSidebarCat('ALL')">Tümü</button>
+                <button id="sTabMemur" class="s-tab" onclick="setSidebarCat('MEMUR')">Memurluk</button>
+                <button id="sTabIsci" class="s-tab" onclick="setSidebarCat('ISCI')">İş İlanları</button>
+            </div>
+            <input type="text" id="kadroSearch" class="sidebar-search" placeholder="Kadro / Meslek ara (Örn: VHKİ, Aşçı)...">
+            <div class="kadro-list" id="kadroList"></div>
+        </aside>
 
-    <div class="filters">
-        <input type="text" id="searchInput" placeholder="Anlık kelime ara (bölüm, sertifika, şehir)...">
-        <select id="eduFilter">
-            <option value="ALL">Tüm Eğitim Düzeyleri</option>
-            <option value="Lisans">Lisans (4 Yıllık)</option>
-            <option value="Ön Lisans">Ön Lisans (2 Yıllık)</option>
-            <option value="Ortaöğretim">Ortaöğretim (Lise)</option>
-            <option value="İlköğretim">İlköğretim / Kura</option>
-        </select>
-        <select id="sourceFilter">
-            <option value="ALL">Tüm Kaynaklar</option>
-            <option value="Kariyer Kapısı">Kariyer Kapısı</option>
-            <option value="İŞKUR Belediye / Kurum Dışı">İŞKUR Belediye / Kurum Dışı</option>
-            <option value="Resmî Gazete">Resmî Gazete</option>
-        </select>
-    </div>
+        <!-- SAG TARAF ILAN LISTESI -->
+        <main>
+            <div class="tabs">
+                <button id="tabMatch" class="tab-btn active" onclick="setMode('MATCH')">🎯 Bana Uygun İlanlar</button>
+                <button id="tabAll" class="tab-btn" onclick="setMode('ALL')">🌐 Tüm Kamu & İş İlanları</button>
+            </div>
 
-    <div id="ilanListesi"></div>
+            <div class="filters">
+                <input type="text" id="searchInput" placeholder="Kurum, şehir, bölüm, meslek veya nitelik ara...">
+                <select id="eduFilter">
+                    <option value="ALL">Tüm Eğitim Düzeyleri</option>
+                    <option value="Lisans">Lisans (4 Yıllık)</option>
+                    <option value="Ön Lisans">Ön Lisans (2 Yıllık)</option>
+                    <option value="Ortaöğretim">Ortaöğretim (Lise)</option>
+                    <option value="İlköğretim">İlköğretim / Kura</option>
+                </select>
+                <select id="sourceFilter">
+                    <option value="ALL">Tüm Kaynaklar</option>
+                    <option value="Kariyer Kapısı">Kariyer Kapısı</option>
+                    <option value="İŞKUR Kamu İş İlanları">İŞKUR Kamu İş İlanları</option>
+                    <option value="İŞKUR Belediye / Kurum Dışı">İŞKUR Belediye / Kurum Dışı</option>
+                    <option value="Resmî Gazete">Resmî Gazete</option>
+                </select>
+            </div>
+
+            <div id="ilanListesi"></div>
+        </main>
+    </div>
 </div>
 
 <script>
+    const TUM_KADROLAR_VE_ISLER = [
+        { label: "Tümü (Tüm Kadro ve İşler)", key: "", cat: "ALL" },
+        // MEMURLUKLAR
+        { label: "4001 (Genel Lisans)", key: "4001", cat: "MEMUR" },
+        { label: "6225 (Bilgisayar Sertifikalı)", key: "6225", cat: "MEMUR" },
+        { label: "Veri Hazırlama (VHKİ)", key: "veri hazırlama", cat: "MEMUR" },
+        { label: "Bilgisayar İşletmeni", key: "bilgisayar işletmeni", cat: "MEMUR" },
+        { label: "Düz Memur", key: "memur", cat: "MEMUR" },
+        { label: "Büro Personeli", key: "büro personeli", cat: "MEMUR" },
+        { label: "Zabıt Katibi", key: "zabıt katibi", cat: "MEMUR" },
+        { label: "İcra Katibi", key: "icra katibi", cat: "MEMUR" },
+        { label: "Mübaşir", key: "mübaşir", cat: "MEMUR" },
+        { label: "İnfaz ve Koruma (İKM)", key: "infaz ve koruma", cat: "MEMUR" },
+        { label: "Yurt Yönetim Memuru", key: "yurt yönetim", cat: "MEMUR" },
+        { label: "Ambar / Ayniyat Memuru", key: "ambar", cat: "MEMUR" },
+        { label: "Muhasebe / Mali Hizmetler", key: "muhasebe", cat: "MEMUR" },
+        { label: "Veznedar / Tahsildar", key: "veznedar", cat: "MEMUR" },
+        { label: "Enformasyon / Danışma", key: "enformasyon", cat: "MEMUR" },
+        { label: "Hareket / Apron Memuru", key: "hareket memuru", cat: "MEMUR" },
+        { label: "Zabıta / İtfaiye", key: "zabıta", cat: "MEMUR" },
+        { label: "Mühendis (Makine/İnşaat/Elk.)", key: "mühendis", cat: "MEMUR" },
+        { label: "Öğretmen / Eğitmen", key: "öğretmen", cat: "MEMUR" },
+        { label: "Sağlık / Hemşire / Tıbbi Sek.", key: "hemşire", cat: "MEMUR" },
+        { label: "Sosyal Çalışmacı / Psikolog", key: "sosyal çalışmacı", cat: "MEMUR" },
+        // KAMU ISCI VE BELEDIYE IS ILANLARI
+        { label: "Sürekli İşçi / Kamu İşçisi", key: "işçi", cat: "ISCI" },
+        { label: "Belediye Şirket Personeli", key: "belediye", cat: "ISCI" },
+        { label: "Destek Personeli", key: "destek personeli", cat: "ISCI" },
+        { label: "Koruma ve Güvenlik (ÖGG)", key: "güvenlik", cat: "ISCI" },
+        { label: "Temizlik Görevlisi / Hizmetli", key: "temizlik", cat: "ISCI" },
+        { label: "Aşçı / Aşçı Yardımcısı", key: "aşçı", cat: "ISCI" },
+        { label: "Mutfak / Garson / Servis", key: "mutfak", cat: "ISCI" },
+        { label: "Şoför / Makam Şoförü", key: "şoför", cat: "ISCI" },
+        { label: "Operatör (İş Makinesi/Forklift)", key: "operatör", cat: "ISCI" },
+        { label: "Tekniker / Teknisyen", key: "tekniker", cat: "ISCI" },
+        { label: "Elektrik / Tesisat Ustası", key: "elektrik", cat: "ISCI" },
+        { label: "Kaynakçı / Metal / Tornacı", key: "kaynak", cat: "ISCI" },
+        { label: "İnşaat / Boya / Marangoz", key: "marangoz", cat: "ISCI" },
+        { label: "Bakım Onarım / Kaloriferci", key: "bakım", cat: "ISCI" },
+        { label: "Bekçi / Gece Bekçisi", key: "bekçi", cat: "ISCI" },
+        { label: "Beden İşçisi (Genel)", key: "beden işçisi", cat: "ISCI" },
+        { label: "Bahçıvan / Park Bahçeler", key: "bahçıvan", cat: "ISCI" },
+        { label: "Hasta ve Yaşlı Bakım", key: "bakım", cat: "ISCI" }
+    ];
+
+    const DEFAULT_KEYWORDS = "4001, 6225, memur, büro personeli, veri hazırlama, vhki, bilgisayar işletmeni, zabıt katibi, icra katibi, mübaşir, infaz ve koruma, yurt yönetim, ambar memuru, ayniyat, enformasyon, destek personeli, koruma ve güvenlik, sürekli işçi, kamu işçisi, belediye, gaziantep, şehitkamil, şahinbey, kilis, kahramanmaraş, şanlıurfa, adıyaman, ilköğretim matematik, öğretmen";
+
     let allIlanlar = [];
     let viewMode = 'MATCH';
+    let sidebarCat = 'ALL';
+    let selectedKadroKey = '';
     let hiddenIds = JSON.parse(localStorage.getItem('hiddenIlanlar') || '[]');
-    let userProfile = JSON.parse(localStorage.getItem('userProfile') || '{"edu":"Lisans","keywords":"4001, büro personeli, memur, gaziantep, zabıt katibi, yurt yönetim"}');
+    let userProfile = JSON.parse(localStorage.getItem('userProfile') || JSON.stringify({ edu: "Lisans", keywords: DEFAULT_KEYWORDS }));
 
     document.getElementById('profEdu').value = userProfile.edu;
     document.getElementById('profKeywords').value = userProfile.keywords;
+
+    function setSidebarCat(cat) {
+        sidebarCat = cat;
+        document.getElementById('sTabAll').classList.toggle('active', cat === 'ALL');
+        document.getElementById('sTabMemur').classList.toggle('active', cat === 'MEMUR');
+        document.getElementById('sTabIsci').classList.toggle('active', cat === 'ISCI');
+        renderSidebar();
+    }
+
+    function renderSidebar() {
+        const filterTxt = document.getElementById('kadroSearch').value.toLowerCase().trim();
+        const container = document.getElementById('kadroList');
+        
+        const filteredKadrolar = TUM_KADROLAR_VE_ISLER.filter(k => {
+            if (sidebarCat !== 'ALL' && k.cat !== 'ALL' && k.cat !== sidebarCat) return false;
+            return k.label.toLowerCase().includes(filterTxt) || k.key.includes(filterTxt);
+        });
+        
+        container.innerHTML = filteredKadrolar.map(k => {
+            const count = k.key === '' 
+                ? allIlanlar.filter(i => !hiddenIds.includes(i.id)).length
+                : allIlanlar.filter(i => !hiddenIds.includes(i.id) && (i.baslik + ' ' + i.kurum + ' ' + (i.ozet || '')).toLowerCase().includes(k.key)).length;
+            
+            const isActive = selectedKadroKey === k.key;
+            return `
+                <button class="kadro-btn ${isActive ? 'active' : ''}" onclick="selectKadro('${k.key}')">
+                    <span>${k.label}</span>
+                    <span class="kadro-count">${count}</span>
+                </button>
+            `;
+        }).join('');
+    }
+
+    function selectKadro(key) {
+        selectedKadroKey = key;
+        if (key !== '') {
+            viewMode = 'ALL';
+            document.getElementById('tabMatch').classList.remove('active');
+            document.getElementById('tabAll').classList.add('active');
+        }
+        renderSidebar();
+        render();
+    }
 
     function toggleProfile() {
         document.getElementById('profilePanel').classList.toggle('open');
@@ -119,8 +259,10 @@
 
     function setMode(mode) {
         viewMode = mode;
+        selectedKadroKey = '';
         document.getElementById('tabMatch').classList.toggle('active', mode === 'MATCH');
         document.getElementById('tabAll').classList.toggle('active', mode === 'ALL');
+        renderSidebar();
         render();
     }
 
@@ -129,7 +271,8 @@
             const res = await fetch('ilanlar.json?t=' + new Date().getTime());
             const data = await res.json();
             allIlanlar = data.ilanlar || [];
-            document.getElementById('lastUpdate').innerText = 'Son Kontrol: ' + (data.guncelleme || '-');
+            document.getElementById('lastUpdate').innerText = 'Son Güncelleme: ' + (data.guncelleme || '-') + ' • Toplam ' + allIlanlar.length + ' İlan';
+            renderSidebar();
             render();
         } catch (e) {
             document.getElementById('ilanListesi').innerHTML = '<div class="empty">Veriler yüklenemedi.</div>';
@@ -139,6 +282,7 @@
     function toggleHide(id) {
         hiddenIds = hiddenIds.includes(id) ? hiddenIds.filter(i => i !== id) : [...hiddenIds, id];
         localStorage.setItem('hiddenIlanlar', JSON.stringify(hiddenIds));
+        renderSidebar();
         render();
     }
 
@@ -159,34 +303,36 @@
 
         const filtered = allIlanlar.filter(item => {
             if (hiddenIds.includes(item.id)) return false;
+            const fullText = (item.baslik + ' ' + item.kurum + ' ' + (item.ozet || '') + ' ' + (item.egitim || '')).toLowerCase();
+            
+            if (selectedKadroKey && !fullText.includes(selectedKadroKey)) return false;
             const isMatch = checkProfileMatch(item);
-            if (viewMode === 'MATCH' && !isMatch) return false;
+            if (viewMode === 'MATCH' && !selectedKadroKey && !isMatch) return false;
             if (source !== 'ALL' && item.kaynak !== source) return false;
             if (edu !== 'ALL' && !(item.egitim || '').includes(edu)) return false;
-            if (search) {
-                const fullText = (item.baslik + ' ' + item.kurum + ' ' + (item.ozet || '') + ' ' + (item.egitim || '')).toLowerCase();
-                if (!fullText.includes(search)) return false;
-            }
+            if (search && !fullText.includes(search)) return false;
             return true;
         });
 
         if (filtered.length === 0) {
-            listDiv.innerHTML = `<div class="empty">${viewMode === 'MATCH' ? 'Profilinize özel yeni ilan bulunamadı. "Tüm Kamu İlanları" sekmesine bakabilir veya profil kelimelerinizi genişletebilirsiniz.' : 'Arama kriterine uygun ilan bulunamadı.'}</div>`;
+            listDiv.innerHTML = `<div class="empty">Seçili kadro veya filtreye uygun aktif ilan bulunamadı. Sol menüden farklı bir kadro/iş kolu seçebilir veya "Tüm Kamu & İş İlanları" sekmesine geçebilirsiniz.</div>`;
             return;
         }
 
         listDiv.innerHTML = filtered.map(item => {
             const isMatch = checkProfileMatch(item);
+            const isIsci = (item.kaynak || '').includes('İŞKUR') || (item.baslik + (item.ozet || '')).toLowerCase().includes('işçi');
             return `
-                <div class="card ${isMatch ? 'match' : ''}">
+                <div class="card ${isMatch ? 'match' : (isIsci ? 'isci' : '')}">
                     <div class="card-header">
                         <span>📌 ${item.kaynak} • <strong>${item.kurum}</strong></span>
                         <span>📅 ${item.tarih}</span>
                     </div>
                     <h3 class="card-title">${item.baslik}</h3>
-                    ${item.ozet ? `<div class="card-ozet">🔍 <strong>İçerik Özeti:</strong> ${item.ozet}</div>` : ''}
+                    ${item.ozet ? `<div class="card-ozet">🔍 <strong>Tespit Edilen Kadro / İş Kolları:</strong> ${item.ozet}</div>` : ''}
                     <div class="tags">
                         ${isMatch ? '<span class="tag match-badge">🎯 Profilinize Uygun</span>' : ''}
+                        ${isIsci ? '<span class="tag type-badge">🛠️ Kamu İşçi / Belediye İlanı</span>' : ''}
                         ${item.egitim ? `<span class="tag">🎓 ${item.egitim}</span>` : ''}
                     </div>
                     <div class="actions">
@@ -198,6 +344,7 @@
         }).join('');
     }
 
+    document.getElementById('kadroSearch').addEventListener('input', renderSidebar);
     document.getElementById('searchInput').addEventListener('input', render);
     document.getElementById('eduFilter').addEventListener('change', render);
     document.getElementById('sourceFilter').addEventListener('change', render);

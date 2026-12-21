@@ -28,6 +28,37 @@ PROFIL_KELIMELERI = [
     "kilis", "kahramanmaraş", "şanlıurfa", "adıyaman", "matematik", "öğretmen"
 ]
 
+ISKUR_HARIC = [
+    "makine mühendisi", "makine mühendisliği", "inşaat mühendisi", "inşaat mühendisliği",
+    "elektrik mühendisi", "elektronik mühendisi", "bilgisayar mühendisi", "endüstri mühendisi",
+    "gıda mühendisi", "kimya mühendisi", "maden mühendisi", "çevre mühendisi",
+    "ziraat mühendisi", "orman mühendisi", "harita mühendisi", "jeoloji mühendisi",
+    "petrol mühendisi", "kontrol mühendisi", "otomotiv mühendisi", "mekatronik mühendisi",
+    "mimar", "mimarlık", "avukat", "hukuk",
+    "doktor", "tıp doktoru", "hemşire", "sağlık memuru", "ebe", "psikolog", "diyetisyen",
+    "fizyoterapist", "odyolog", "eczacı", "diş hekimi", "veteriner",
+    "öğretmen", "akademisyen", "araştırma görevlisi", "öğretim görevlisi", "öğretim üyesi",
+    "programcı", "yazılım", "sistem yöneticisi", "veri bilimci", "çözümleyici",
+    "forklift", "cnc", "kaynakçı", "tornacı", "marangoz", "elektrikçi", "tesisatçı",
+    "mali müşavir", "denetçi", "müfettiş",
+]
+
+ISKUR_KAMU_GENEL_KABUL = [
+    "herhangi bir lisans",
+    "lise ve üzeri",
+    "ortaöğretim ve üzeri",
+    "ortaöğretim üzeri",
+    "herhangi bir ortaöğretim",
+    "tüm lisans programlarından",
+]
+
+ISKUR_KAMU_KABUL_BOLUMLER = [
+    "ilköğretim matematik",
+    "matematik öğretmenliği",
+    "makine mühendisliği",
+    "makine mühendisi",
+]
+
 TR_CITIES = {"Adana","Adıyaman","Afyonkarahisar","Ağrı","Aksaray","Amasya","Ankara","Antalya","Ardahan","Artvin","Aydın","Balıkesir","Bartın","Batman","Bayburt","Bilecik","Bingöl","Bitlis","Bolu","Burdur","Bursa","Çanakkale","Çankırı","Çorum","Denizli","Diyarbakır","Düzce","Edirne","Elazığ","Erzincan","Erzurum","Eskişehir","Gaziantep","Giresun","Gümüşhane","Hakkari","Hatay","Iğdır","Isparta","İstanbul","İzmir","Kahramanmaraş","Karabük","Karaman","Kars","Kastamonu","Kayseri","Kırıkkale","Kırklareli","Kırşehir","Kilis","Kocaeli","Konya","Kütahya","Malatya","Manisa","Mardin","Mersin","Muğla","Muş","Nevşehir","Niğde","Ordu","Osmaniye","Rize","Sakarya","Samsun","Siirt","Sinop","Sivas","Şanlıurfa","Şırnak","Tekirdağ","Tokat","Trabzon","Tunceli","Uşak","Van","Yalova","Yozgat","Zonguldak"}
 
 ctx = ssl.create_default_context()
@@ -118,7 +149,7 @@ def _ilan_gov_tr_donustur(ad):
         dt = datetime.fromisoformat(ad["publishStartDate"].replace("Z", "+00:00"))
         tarih = dt.strftime("%d.%m.%Y")
     except Exception:
-        tarih = datetime.now().strftime("%d.%m.%Y")
+        tarih = ""
 
     ozet_parcalari = []
     for v in (ad.get("values") or []):
@@ -377,7 +408,7 @@ def kariyer_kapisi_tara():
             dt = datetime.fromisoformat((item.get("basTarih") or "").replace("Z", "+00:00"))
             tarih = dt.strftime("%d.%m.%Y")
         except Exception:
-            tarih = datetime.now().strftime("%d.%m.%Y")
+            tarih = ""
 
         analiz = analiz_et(baslik + " " + kurum, zorunlu_kabul=True)
         ilan_id = hashlib.md5(f"kk-{guid or baslik}".encode()).hexdigest()[:10]
@@ -439,7 +470,7 @@ def iskur_ilan_satirini_ayristir(s, uiid=""):
     }
 
 
-def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
+def iskur_tara_ortak(il_filtresi=None, sektor=None, max_sayfa=None, baslik_etiketi="İŞKUR", detay_cek=False, tg_etiket="genel"):
     print(f"\n=== {baslik_etiketi} (Playwright) ===")
     ilanlar = []
     if sync_playwright is None:
@@ -480,6 +511,18 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
                 except Exception as e:
                     print(f"[{baslik_etiketi}] Giriş hatası: {e}")
 
+            if sektor == "kamu":
+                try:
+                    kamu_radio = page.locator("#ctl04_kamuRadio")
+                    if kamu_radio.count() > 0:
+                        kamu_radio.check()
+                        page.wait_for_timeout(1500)
+                        print(f"[{baslik_etiketi}] Sektör: Kamu")
+                    else:
+                        print(f"[{baslik_etiketi}] ⚠️ Kamu radio bulunamadı")
+                except Exception as e:
+                    print(f"[{baslik_etiketi}] Sektör seçilemedi: {e}")
+
             if il_filtresi:
                 try:
                     secenek = page.evaluate("""(il) => {
@@ -513,7 +556,8 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
             bugun = datetime.now().strftime("%d.%m.%Y")
             gorulen_idler = set()
 
-            for sayfa_no in range(1, max_sayfa + 1):
+            sayfa_no = 1
+            while True:
                 satirlar = []
                 for deneme in range(3):
                     try:
@@ -572,6 +616,7 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
                         "egitim": analiz["egitim"],
                         "ozet": " | ".join(ozet_parca)[:200],
                         "link": link,
+                        "_is_tg_etiket": tg_etiket,
                     })
                     eklenen += 1
 
@@ -581,33 +626,115 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
                     print(f"[{baslik_etiketi}] Yeni ilan yok, son sayfa.")
                     break
 
-                if sayfa_no < max_sayfa:
-                    try:
-                        sonraki = page.locator("#ctl04_ctlDataPagerDetay_btnNext")
-                        if sonraki.count() == 0:
-                            print(f"[{baslik_etiketi}] Sonraki Sayfa butonu yok, dur.")
-                            break
+                if max_sayfa and sayfa_no >= max_sayfa:
+                    print(f"[{baslik_etiketi}] {max_sayfa} sayfa sınırı, dur.")
+                    break
 
-                        sonraki.scroll_into_view_if_needed()
-                        page.wait_for_timeout(2000)
-
-                        basarili = False
-                        for deneme in range(3):
-                            try:
-                                sonraki.click(timeout=60000)
-                                page.wait_for_timeout(6000)
-                                basarili = True
-                                break
-                            except Exception as e:
-                                print(f"[{baslik_etiketi}] Sayfa geçişi deneme {deneme+1}: {str(e)[:60]}")
-                                page.wait_for_timeout(3000)
-
-                        if not basarili:
-                            print(f"[{baslik_etiketi}] Sayfa geçişi 3 denemede başarısız, dur.")
-                            break
-                    except Exception as e:
-                        print(f"[{baslik_etiketi}] Sayfa geçişi hata: {e}")
+                try:
+                    sonraki = page.locator("#ctl04_ctlDataPagerDetay_btnNext")
+                    if sonraki.count() == 0:
+                        print(f"[{baslik_etiketi}] Sonraki Sayfa butonu yok, dur.")
                         break
+
+                    sonraki.scroll_into_view_if_needed()
+                    page.wait_for_timeout(2000)
+
+                    basarili = False
+                    for deneme in range(3):
+                        try:
+                            sonraki.click(timeout=60000)
+                            page.wait_for_timeout(6000)
+                            basarili = True
+                            break
+                        except Exception as e:
+                            print(f"[{baslik_etiketi}] Sayfa geçişi deneme {deneme+1}: {str(e)[:60]}")
+                            page.wait_for_timeout(3000)
+
+                    if not basarili:
+                        print(f"[{baslik_etiketi}] Sayfa geçişi 3 denemede başarısız, dur.")
+                        break
+                except Exception as e:
+                    print(f"[{baslik_etiketi}] Sayfa geçişi hata: {e}")
+                    break
+
+                sayfa_no += 1
+                if sayfa_no > 200:
+                    print(f"[{baslik_etiketi}] 200 sayfa güvenlik sınırı, dur.")
+                    break
+
+            print(f"[{baslik_etiketi}] DEBUG: detay_cek={detay_cek}, ilan_sayisi={len(ilanlar)}")
+            if detay_cek and ilanlar:
+                print(f"[{baslik_etiketi}] {len(ilanlar)} ilan için detay çekiliyor...")
+                detay_page = context.new_page()
+                for idx, ilan in enumerate(ilanlar, 1):
+                    if "uiID=" not in ilan["link"]:
+                        continue
+
+                    basarili = False
+                    for deneme in range(3):
+                        try:
+                            detay_page.goto(ilan["link"], timeout=60000)
+                            detay_page.wait_for_function(
+                                """() => document.body.innerText.includes('Öğrenim Seviyesi')
+                                       || document.body.innerText.includes('En Az Öğrenim')
+                                       || document.body.innerText.includes('ilan bulunamadı')
+                                       || document.body.innerText.includes('İlan Bulunamadı')
+                                       || document.body.innerText.includes('Başvuruya Kapalı')""",
+                                timeout=30000
+                            )
+                            metin = detay_page.inner_text("body")
+                            metin_lower = metin.replace("İ", "i").replace("I", "ı").lower()
+
+                            az_m = re.search(r'en az öğrenim seviyesi\s*:\s*([^\n]+)', metin_lower)
+                            fazla_m = re.search(r'en fazla öğrenim seviyesi\s*:\s*([^\n]+)', metin_lower)
+                            meslek_m = re.search(r'meslek deneyim\s*\n\s*([^\n]+)', metin_lower)
+
+                            if az_m or fazla_m:
+                                ilan["_egitim_az"] = az_m.group(1).strip() if az_m else ""
+                                ilan["_egitim_fazla"] = fazla_m.group(1).strip() if fazla_m else ""
+                            else:
+                                metin_maskeli = re.sub(r'ön\s?lisans', '___ONLISANS___', metin_lower)
+                                seviyeler_raw = re.findall(r'(___ONLISANS___|ortaöğretim|lise|ilköğretim|ilkokul|lisans)', metin_maskeli)
+
+                                seviyeler = []
+                                for s in seviyeler_raw:
+                                    if s == "___ONLISANS___":
+                                        seviyeler.append("önlisans")
+                                    elif s in ("lise", "ortaöğretim"):
+                                        seviyeler.append("ortaöğretim")
+                                    elif s in ("ilköğretim", "ilkokul"):
+                                        seviyeler.append("ilköğretim")
+                                    elif s == "lisans":
+                                        seviyeler.append("lisans")
+
+                                if "lisans" in seviyeler:
+                                    en_yuksek = "Lisans"
+                                elif "önlisans" in seviyeler:
+                                    en_yuksek = "Ön Lisans"
+                                elif "ortaöğretim" in seviyeler:
+                                    en_yuksek = "Ortaöğretim"
+                                elif "ilköğretim" in seviyeler:
+                                    en_yuksek = "İlköğretim"
+                                else:
+                                    en_yuksek = ""
+
+                                ilan["_egitim_fazla"] = en_yuksek
+                                ilan["_egitim_az"] = ""
+
+                            ilan["_meslek"] = meslek_m.group(1).strip()[:100] if meslek_m else ""
+                            ilan["_detay_metin"] = metin_lower[:2500]
+                            basarili = True
+                            break
+                        except Exception as e:
+                            if deneme < 2:
+                                print(f"[{baslik_etiketi}] Detay {idx} deneme {deneme+1} hata: {str(e)[:60]}")
+                                detay_page.wait_for_timeout(2000)
+                            else:
+                                print(f"[{baslik_etiketi}] Detay {idx} 3 denemede başarısız")
+
+                    if idx % 20 == 0:
+                        print(f"[{baslik_etiketi}] {idx}/{len(ilanlar)} detay çekildi")
+                detay_page.close()
 
             context.close()
     except Exception as e:
@@ -618,11 +745,18 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
 
 
 def iskur_kurumdisi_tara():
-    return iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR Genel")
+    return iskur_tara_ortak(il_filtresi=None, sektor=None, max_sayfa=20,
+                            baslik_etiketi="İŞKUR Genel", detay_cek=False, tg_etiket="genel")
 
 
 def iskur_gaziantep_tara():
-    return iskur_tara_ortak(il_filtresi="GAZİANTEP", max_sayfa=30, baslik_etiketi="İŞKUR Gaziantep")
+    return iskur_tara_ortak(il_filtresi="GAZİANTEP", sektor=None, max_sayfa=None,
+                            baslik_etiketi="İŞKUR Gaziantep", detay_cek=True, tg_etiket="gaziantep")
+
+
+def iskur_kamu_tara():
+    return iskur_tara_ortak(il_filtresi=None, sektor="kamu", max_sayfa=None,
+                            baslik_etiketi="İŞKUR Kamu", detay_cek=True, tg_etiket="kamu")
 
 
 def parse_memurkapisi(tam):
@@ -801,13 +935,49 @@ def telegrama_uygun_mu(ilan, debug=False):
         return False
 
     if "İŞKUR" in ilan.get("kaynak", ""):
-        if "gaziantep" in tam_metin:
+        tg_etiket = ilan.get("_is_tg_etiket", "genel")
+
+        if tg_etiket == "genel":
             if debug:
-                print(f"  ✅ İŞKUR Gaziantep: {ilan['baslik'][:50]}")
+                print(f"  ❌ İŞKUR Genel (TG'ye gitmez): {ilan['baslik'][:50]}")
+            return False
+
+        if tg_etiket == "gaziantep":
+            egitim_fazla = (ilan.get("_egitim_fazla") or "").lower()
+            if egitim_fazla:
+                if any(k in egitim_fazla for k in ["ön lisans", "ortaöğretim", "ilköğretim", "lise"]):
+                    if debug:
+                        print(f"  ❌ İŞKUR eğitim uygun değil (fazla='{egitim_fazla}'): {ilan['baslik'][:50]}")
+                    return False
+
+            meslek_txt = (ilan.get("_meslek", "") + " " + ilan["baslik"]).lower()
+            for k in ISKUR_HARIC:
+                if k in meslek_txt:
+                    if debug:
+                        print(f"  ❌ İŞKUR spesifik meslek '{k}': {ilan['baslik'][:50]}")
+                    return False
+
+            if debug:
+                print(f"  ✅ İŞKUR gaziantep uygun: {ilan['baslik'][:50]}")
             return True
-        else:
+
+        if tg_etiket == "kamu":
+            metin = (ilan.get("_detay_metin", "") + " " + ilan["baslik"]).lower()
+
+            for k in ISKUR_KAMU_GENEL_KABUL:
+                if k in metin:
+                    if debug:
+                        print(f"  ✅ İŞKUR Kamu (genel kabul '{k}'): {ilan['baslik'][:50]}")
+                    return True
+
+            for k in ISKUR_KAMU_KABUL_BOLUMLER:
+                if k in metin:
+                    if debug:
+                        print(f"  ✅ İŞKUR Kamu (bölüm '{k}'): {ilan['baslik'][:50]}")
+                    return True
+
             if debug:
-                print(f"  ❌ İŞKUR ama Gaziantep değil: {ilan['baslik'][:60]}")
+                print(f"  ❌ İŞKUR Kamu (kabul kriteri yok): {ilan['baslik'][:50]}")
             return False
 
     eslesen = [k for k in PROFIL_KELIMELERI if k in tam_metin]
@@ -821,15 +991,25 @@ def telegrama_uygun_mu(ilan, debug=False):
     return True
 
 
+def tarih_sirala_key(ilan):
+    try:
+        return datetime.strptime(ilan.get("tarih", ""), "%d.%m.%Y").timestamp()
+    except Exception:
+        return 0
+
+
 def main():
     print(f"🚀 Scraper başladı: {datetime.now().strftime('%d.%m.%Y %H:%M')}")
 
     eski_idler = set()
+    eski_tarihler = {}
     try:
         with open("ilanlar.json", "r", encoding="utf-8") as f:
             eski_veri = json.load(f)
             for item in eski_veri.get("ilanlar", []):
                 eski_idler.add(item.get("id", ""))
+                if item.get("tarih"):
+                    eski_tarihler[item.get("id", "")] = item["tarih"]
         print(f"📂 Eski json: {len(eski_idler)} ilan")
     except Exception:
         print("📂 Eski json yok, sıfırdan başlanıyor")
@@ -841,6 +1021,7 @@ def main():
         (kariyer_kapisi_tara, "Kariyer Kapısı"),
         (iskur_kurumdisi_tara, "İŞKUR Genel"),
         (iskur_gaziantep_tara, "İŞKUR Gaziantep"),
+        (iskur_kamu_tara, "İŞKUR Kamu"),
         (memurkapisi_tara, "MemurKapısı"),
     ]:
         try:
@@ -853,6 +1034,35 @@ def main():
         benzersiz[i["id"]] = i
     yeni_liste = list(benzersiz.values())
 
+    # Tarih düzeltme: boş/hatalıysa eski json'dan al, yoksa bugün
+    bugun = datetime.now().strftime("%d.%m.%Y")
+    tarih_doldurulan = 0
+    tarih_bugun_atilan = 0
+    for ilan in yeni_liste:
+        t = ilan.get("tarih", "")
+        gecerli = False
+        if t:
+            try:
+                datetime.strptime(t, "%d.%m.%Y")
+                gecerli = True
+            except Exception:
+                pass
+        if not gecerli:
+            eski_t = eski_tarihler.get(ilan["id"], "")
+            if eski_t:
+                ilan["tarih"] = eski_t
+                tarih_doldurulan += 1
+            else:
+                ilan["tarih"] = bugun
+                tarih_bugun_atilan += 1
+
+    if tarih_doldurulan or tarih_bugun_atilan:
+        print(f"📅 Tarih doldurma: {tarih_doldurulan} eski json'dan, {tarih_bugun_atilan} bugün atandı")
+
+    # Tarihe göre sırala — en yeni önce
+    yeni_liste.sort(key=tarih_sirala_key, reverse=True)
+    print(f"📅 Tarihe göre sıralandı — en yeni: {yeni_liste[0]['tarih'] if yeni_liste else '-'}")
+
     yeni_eklenen = 0
     telegram_gonderilen = 0
     debug_sayac = 0
@@ -860,9 +1070,8 @@ def main():
         if ilan["id"] not in eski_idler:
             yeni_eklenen += 1
 
-            tam_metin = (ilan["baslik"] + " " + ilan["ozet"] + " " + ilan["egitim"]).lower()
-            is_gaziantep_iskur = "İŞKUR" in ilan.get("kaynak", "") and "gaziantep" in tam_metin
-            debug = debug_sayac < 15 or is_gaziantep_iskur
+            tg_etiket = ilan.get("_is_tg_etiket", "")
+            debug = debug_sayac < 15 or tg_etiket in ("gaziantep", "kamu")
 
             if telegrama_uygun_mu(ilan, debug=debug):
                 telegram_gonderilen += 1
@@ -870,9 +1079,16 @@ def main():
                 telegram_gonder(msj)
             debug_sayac += 1
 
+    for i in yeni_liste:
+        i.pop("_egitim_az", None)
+        i.pop("_egitim_fazla", None)
+        i.pop("_meslek", None)
+        i.pop("_is_tg_etiket", None)
+        i.pop("_detay_metin", None)
+
     guncel_veri = {
         "guncelleme": datetime.now().strftime("%d.%m.%Y %H:%M"),
-        "ilanlar": yeni_liste[:1000]
+        "ilanlar": yeni_liste[:5000]
     }
 
     with open("ilanlar.json", "w", encoding="utf-8") as f:

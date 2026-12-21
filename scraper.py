@@ -350,7 +350,7 @@ def kariyer_kapisi_tara():
     return ilanlar
 
 
-def iskur_ilan_satirini_ayristir(s):
+def iskur_ilan_satirini_ayristir(s, uiid=""):
     yer_match = re.search(r'Çalışma Yeri:\s*([^)]+)', s)
     yer = yer_match.group(1).strip() if yer_match else ""
 
@@ -387,6 +387,7 @@ def iskur_ilan_satirini_ayristir(s):
         "pozisyon": pozisyon,
         "yer": yer,
         "ilan_no": ilan_no,
+        "uiid": uiid,
     }
 
 
@@ -444,18 +445,29 @@ def iskur_kurumdisi_tara():
             gorulen_idler = set()
 
             for sayfa_no in range(1, MAX_SAYFA + 1):
+                # Hem metin hem uiID'li href al
                 satirlar = page.evaluate("""() => {
-                    return Array.from(document.querySelectorAll('table tr')).map(tr => 
-                        tr.innerText.replace(/\\s+/g, ' ').trim()
-                    ).filter(t => t.length > 40);
+                    return Array.from(document.querySelectorAll('table tr')).map(tr => {
+                        const txt = tr.innerText.replace(/\\s+/g, ' ').trim();
+                        const link = tr.querySelector('a[href*="PopupJobDetails"]');
+                        const href = link ? link.getAttribute('href') : '';
+                        let uiid = '';
+                        if (href) {
+                            const m = href.match(/uiID=([^&']+)/);
+                            if (m) uiid = m[1];
+                        }
+                        return {text: txt, uiid: uiid};
+                    }).filter(x => x.text.length > 40);
                 }""")
 
                 eklenen = 0
-                for s in satirlar:
+                for satir in satirlar:
+                    s = satir["text"]
+                    uiid = satir["uiid"]
                     if "Açık Pozisyon" not in s:
                         continue
 
-                    parsed = iskur_ilan_satirini_ayristir(s)
+                    parsed = iskur_ilan_satirini_ayristir(s, uiid)
                     benzersiz_anahtar = f"{parsed['baslik']}-{parsed['isyeri']}-{parsed['ilan_no']}"
                     ilan_id = hashlib.md5(f"iskur-{benzersiz_anahtar}".encode()).hexdigest()[:10]
                     if ilan_id in gorulen_idler:
@@ -470,6 +482,11 @@ def iskur_kurumdisi_tara():
                     if parsed["yer"]: ozet_parca.append(f"Yer: {parsed['yer']}")
                     if parsed["ilan_no"]: ozet_parca.append(f"İlan No: {parsed['ilan_no']}")
 
+                    if parsed["uiid"]:
+                        link = f"https://esube.iskur.gov.tr/Istihdam/AcikIsIlanDetay.aspx?uiID={parsed['uiid']}"
+                    else:
+                        link = "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanAra.aspx"
+
                     ilanlar.append({
                         "id": ilan_id,
                         "kaynak": "İŞKUR Açık İş",
@@ -478,7 +495,7 @@ def iskur_kurumdisi_tara():
                         "tarih": bugun,
                         "egitim": analiz["egitim"],
                         "ozet": " | ".join(ozet_parca)[:200],
-                        "link": "https://esube.iskur.gov.tr/Istihdam/AcikIsIlanAra.aspx",
+                        "link": link,
                     })
                     eklenen += 1
 
@@ -660,7 +677,7 @@ def main():
 
     guncel_veri = {
         "guncelleme": datetime.now().strftime("%d.%m.%Y %H:%M"),
-        "ilanlar": mevcut_ilanlar[:500]
+        "ilanlar": mevcut_ilanlar[:1000]
     }
 
     with open("ilanlar.json", "w", encoding="utf-8") as f:

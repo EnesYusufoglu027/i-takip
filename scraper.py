@@ -28,6 +28,8 @@ PROFIL_KELIMELERI = [
     "kilis", "kahramanmaraş", "şanlıurfa", "adıyaman", "matematik", "öğretmen"
 ]
 
+ISKUR_SEHIR = "GAZİANTEP"
+
 TR_CITIES = {"Adana","Adıyaman","Afyonkarahisar","Ağrı","Aksaray","Amasya","Ankara","Antalya","Ardahan","Artvin","Aydın","Balıkesir","Bartın","Batman","Bayburt","Bilecik","Bingöl","Bitlis","Bolu","Burdur","Bursa","Çanakkale","Çankırı","Çorum","Denizli","Diyarbakır","Düzce","Edirne","Elazığ","Erzincan","Erzurum","Eskişehir","Gaziantep","Giresun","Gümüşhane","Hakkari","Hatay","Iğdır","Isparta","İstanbul","İzmir","Kahramanmaraş","Karabük","Karaman","Kars","Kastamonu","Kayseri","Kırıkkale","Kırklareli","Kırşehir","Kilis","Kocaeli","Konya","Kütahya","Malatya","Manisa","Mardin","Mersin","Muğla","Muş","Nevşehir","Niğde","Ordu","Osmaniye","Rize","Sakarya","Samsun","Siirt","Sinop","Sivas","Şanlıurfa","Şırnak","Tekirdağ","Tokat","Trabzon","Tunceli","Uşak","Van","Yalova","Yozgat","Zonguldak"}
 
 ctx = ssl.create_default_context()
@@ -392,7 +394,7 @@ def iskur_ilan_satirini_ayristir(s, uiid=""):
 
 
 def iskur_kurumdisi_tara():
-    print("\n=== İŞKUR (Playwright + giriş) ===")
+    print("\n=== İŞKUR (Playwright + giriş) — sadece Gaziantep ===")
     ilanlar = []
     if sync_playwright is None:
         return ilanlar
@@ -404,7 +406,7 @@ def iskur_kurumdisi_tara():
 
     profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_iskur")
     os.makedirs(profil_dir, exist_ok=True)
-    MAX_SAYFA = 10
+    MAX_SAYFA = 30
 
     try:
         with sync_playwright() as p:
@@ -445,7 +447,6 @@ def iskur_kurumdisi_tara():
             gorulen_idler = set()
 
             for sayfa_no in range(1, MAX_SAYFA + 1):
-                # Hem metin hem uiID'li href al
                 satirlar = page.evaluate("""() => {
                     return Array.from(document.querySelectorAll('table tr')).map(tr => {
                         const txt = tr.innerText.replace(/\\s+/g, ' ').trim();
@@ -461,6 +462,7 @@ def iskur_kurumdisi_tara():
                 }""")
 
                 eklenen = 0
+                gaziantep_harici = 0
                 for satir in satirlar:
                     s = satir["text"]
                     uiid = satir["uiid"]
@@ -468,6 +470,13 @@ def iskur_kurumdisi_tara():
                         continue
 
                     parsed = iskur_ilan_satirini_ayristir(s, uiid)
+
+                    # Sadece Gaziantep
+                    yer_upper = parsed["yer"].upper().replace("İ", "I")
+                    if ISKUR_SEHIR.upper().replace("İ", "I") not in yer_upper:
+                        gaziantep_harici += 1
+                        continue
+
                     benzersiz_anahtar = f"{parsed['baslik']}-{parsed['isyeri']}-{parsed['ilan_no']}"
                     ilan_id = hashlib.md5(f"iskur-{benzersiz_anahtar}".encode()).hexdigest()[:10]
                     if ilan_id in gorulen_idler:
@@ -499,7 +508,7 @@ def iskur_kurumdisi_tara():
                     })
                     eklenen += 1
 
-                print(f"[İŞKUR] Sayfa {sayfa_no}: +{eklenen} ilan (toplam {len(ilanlar)})")
+                print(f"[İŞKUR] Sayfa {sayfa_no}: +{eklenen} Gaziantep (toplam {len(ilanlar)}), {gaziantep_harici} diğer il atlandı")
 
                 if sayfa_no < MAX_SAYFA:
                     try:
@@ -517,7 +526,7 @@ def iskur_kurumdisi_tara():
     except Exception as e:
         print(f"[İŞKUR] Hata: {e}")
 
-    print(f"[İŞKUR] Toplam {len(ilanlar)} ilan")
+    print(f"[İŞKUR] Toplam {len(ilanlar)} Gaziantep ilanı")
     return ilanlar
 
 
@@ -580,8 +589,49 @@ def parse_memurkapisi(tam):
     }
 
 
+def memurkapisi_detay_cek(url):
+    """Detay sayfasından eğitim, KPSS, meslek kelimelerini çıkar."""
+    if requests is None:
+        return None
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+               "Accept-Language": "tr-TR,tr;q=0.9"}
+    try:
+        r = requests.get(url, headers=headers, timeout=15)
+        soup = BeautifulSoup(r.text, "html.parser")
+        icerik = soup.find("article") or soup.find("main") or soup.body
+        if not icerik:
+            return None
+        metin = icerik.get_text(" ", strip=True)
+        metin_kucuk = metin.lower()
+
+        egitimler = []
+        if re.search(r'(?<!ön\s)(?<!önlisans\s)\blisans\b', metin_kucuk):
+            egitimler.append("Lisans")
+        if "ön lisans" in metin_kucuk or "önlisans" in metin_kucuk:
+            egitimler.append("Ön Lisans")
+        if "ortaöğretim" in metin_kucuk or "lise" in metin_kucuk:
+            egitimler.append("Ortaöğretim")
+        if "ilköğretim" in metin_kucuk or "ilkokul" in metin_kucuk:
+            egitimler.append("İlköğretim")
+
+        kpss = []
+        for p in ["p3", "p93", "p94", "p10", "p121", "p48", "p6"]:
+            if p in metin_kucuk:
+                kpss.append(p.upper())
+
+        bulunanlar = [m.upper() for m in MESLEK_HAVUZU if m in metin_kucuk]
+
+        return {
+            "egitim": ", ".join(dict.fromkeys(egitimler)) if egitimler else "Tüm Düzeyler / Belirtilmemiş",
+            "kpss": ", ".join(dict.fromkeys(kpss)),
+            "meslekler": list(dict.fromkeys(bulunanlar))[:15],
+        }
+    except Exception:
+        return None
+
+
 def memurkapisi_tara():
-    print("\n=== MemurKapısı ===")
+    print("\n=== MemurKapısı (detay ile) ===")
     ilanlar = []
     if requests is None:
         return ilanlar
@@ -591,13 +641,27 @@ def memurkapisi_tara():
         r = requests.get("https://memurkapisi.com/", headers=headers, timeout=20)
         soup = BeautifulSoup(r.text, "html.parser")
         gorulen = set()
+        kart_linkler = []
         for a in soup.select('a[href^="/ilan/"]'):
             href = a["href"]
             if href in gorulen:
                 continue
             gorulen.add(href)
-            tam = a.get_text(" ", strip=True)
+            kart_linkler.append({"href": href, "text": a.get_text(" ", strip=True)})
+
+        print(f"[MK] {len(kart_linkler)} kart bulundu, detaylar çekiliyor...")
+
+        for idx, kart in enumerate(kart_linkler, 1):
+            href = kart["href"]
+            tam = kart["text"]
             parsed = parse_memurkapisi(tam)
+            link = f"https://memurkapisi.com{href}"
+
+            detay = memurkapisi_detay_cek(link)
+
+            egitim = detay["egitim"] if detay and detay["egitim"] != "Tüm Düzeyler / Belirtilmemiş" else (parsed["egitim"] or "Tüm Düzeyler / Belirtilmemiş")
+            kpss = detay["kpss"] if detay else parsed["kpss"]
+            meslekler = detay["meslekler"] if detay else []
 
             parcalar = parsed["baslik"].split()
             kurum_parca = []
@@ -608,8 +672,10 @@ def memurkapisi_tara():
             kurum = " ".join(kurum_parca)[:65] if kurum_parca else parsed["baslik"][:65]
 
             ozet_parca = [parsed["kategori"], parsed["sehir"], parsed["kisi"]]
-            if parsed["kpss"]:
-                ozet_parca.append(f"KPSS: {parsed['kpss']}")
+            if kpss:
+                ozet_parca.append(f"KPSS: {kpss}")
+            if meslekler:
+                ozet_parca.append("Meslekler: " + ", ".join(meslekler[:6]))
 
             ilan_id = hashlib.md5(f"mk-{href}".encode()).hexdigest()[:10]
             ilanlar.append({
@@ -618,26 +684,44 @@ def memurkapisi_tara():
                 "kurum": kurum or "Kamu Kurumu",
                 "baslik": parsed["baslik"],
                 "tarih": datetime.now().strftime("%d.%m.%Y"),
-                "egitim": parsed["egitim"] or "Tüm Düzeyler / Belirtilmemiş",
+                "egitim": egitim,
                 "ozet": " | ".join(filter(None, ozet_parca))[:200],
-                "link": f"https://memurkapisi.com{href}",
+                "link": link,
             })
+
+            if idx % 10 == 0:
+                print(f"[MK] {idx}/{len(kart_linkler)} detay çekildi...")
+
     except Exception as e:
         print(f"[MK] Hata: {e}")
     print(f"[MemurKapısı] Toplam {len(ilanlar)} ilan")
     return ilanlar
 
 
+def telegrama_uygun_mu(ilan):
+    tam_metin = (ilan["baslik"] + " " + ilan["ozet"] + " " + ilan["egitim"]).lower()
+    if PROFIL_EGITIM not in tam_metin and "tüm düzeyler" not in tam_metin:
+        return False
+    if not any(k in tam_metin for k in PROFIL_KELIMELERI):
+        return False
+    return True
+
+
 def main():
     print(f"🚀 Scraper başladı: {datetime.now().strftime('%d.%m.%Y %H:%M')}")
 
+    # Eski json'dan ID'leri al (Telegram karşılaştırması için)
+    eski_idler = set()
     try:
         with open("ilanlar.json", "r", encoding="utf-8") as f:
             eski_veri = json.load(f)
-            mevcut_ilanlar = [i for i in eski_veri.get("ilanlar", []) if i.get("id") != "ornek-1"]
+            for item in eski_veri.get("ilanlar", []):
+                eski_idler.add(item.get("id", ""))
+        print(f"📂 Eski json: {len(eski_idler)} ilan")
     except Exception:
-        mevcut_ilanlar = []
+        print("📂 Eski json yok, sıfırdan başlanıyor")
 
+    # Tüm kaynakları yeniden tara
     yeni_ilanlar = []
     for kaynak_fn, ad in [
         (lambda: ilan_gov_tr_cek(ats=5, max_ilan=100), "ilan.gov.tr"),
@@ -651,39 +735,32 @@ def main():
         except Exception as e:
             print(f"[{ad}] Kaynak çöktü: {e}")
 
-    yeni_id_link = {i["id"]: i["link"] for i in yeni_ilanlar}
-    mevcut_idler = {item["id"] for item in mevcut_ilanlar}
-    yeni_eklenen_sayisi = 0
-    link_guncellenen = 0
+    # Dublikat temizle
+    benzersiz = {}
+    for i in yeni_ilanlar:
+        benzersiz[i["id"]] = i
+    yeni_liste = list(benzersiz.values())
 
-    for item in mevcut_ilanlar:
-        if item["id"] in yeni_id_link and item.get("link") != yeni_id_link[item["id"]]:
-            item["link"] = yeni_id_link[item["id"]]
-            link_guncellenen += 1
-
-    if link_guncellenen > 0:
-        print(f"🔗 {link_guncellenen} ilanın linki güncellendi")
-
-    for ilan in yeni_ilanlar:
-        if ilan["id"] not in mevcut_idler:
-            mevcut_ilanlar.insert(0, ilan)
-            mevcut_idler.add(ilan["id"])
-            yeni_eklenen_sayisi += 1
-
-            tam_metin = (ilan["baslik"] + " " + ilan["ozet"] + " " + ilan["egitim"]).lower()
-            if (PROFIL_EGITIM in tam_metin or "tüm düzeyler" in tam_metin) and any(k in tam_metin for k in PROFIL_KELIMELERI):
+    # Telegram: yeni olanlar (eski json'da olmayanlar)
+    yeni_eklenen = 0
+    for ilan in yeni_liste:
+        if ilan["id"] not in eski_idler:
+            yeni_eklenen += 1
+            if telegrama_uygun_mu(ilan):
                 msj = f"🚨 <b>Profilinize Uygun Yeni Kamu/İş İlanı!</b>\n\n📌 <b>Kaynak:</b> {ilan['kaynak']}\n🏛 <b>Kurum:</b> {ilan['kurum']}\n📝 <b>İlan:</b> {ilan['baslik']}\n\n🔗 <a href='{ilan['link']}'>İlanı Aç</a>"
                 telegram_gonder(msj)
 
+    # json'u TAMAMEN yeni tarama sonuçlarıyla değiştir
     guncel_veri = {
         "guncelleme": datetime.now().strftime("%d.%m.%Y %H:%M"),
-        "ilanlar": mevcut_ilanlar[:1000]
+        "ilanlar": yeni_liste[:1000]
     }
 
     with open("ilanlar.json", "w", encoding="utf-8") as f:
         json.dump(guncel_veri, f, ensure_ascii=False, indent=2)
 
-    print(f"\n✅ TAMAMLANDI: {yeni_eklenen_sayisi} yeni ilan, {link_guncellenen} link güncellendi, toplam {len(guncel_veri['ilanlar'])} ilan")
+    print(f"\n✅ TAMAMLANDI: {len(yeni_liste)} ilan (json sıfırdan yazıldı), {yeni_eklenen} yeni (Telegram gönderildi)")
+    print(f"   Eski: {len(eski_idler)} → Yeni: {len(yeni_liste)}")
 
 
 if __name__ == "__main__":

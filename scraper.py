@@ -282,92 +282,43 @@ def resmi_gazete_tara():
 
 
 def kariyer_kapisi_tara():
-    print("\n=== Kariyer Kapısı (Playwright) ===")
+    # API GitHub Actions'tan erişilemiyor; kk.json PC'de kk_cek.py ile üretilir
+    print("\n=== Kariyer Kapısı (kk.json) ===")
     ilanlar = []
-    if sync_playwright is None:
+    try:
+        with open("kk.json", "r", encoding="utf-8") as f:
+            veri = json.load(f)
+    except Exception as e:
+        print(f"[KK] kk.json okunamadı: {e}")
         return ilanlar
 
-    profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_kk")
-    os.makedirs(profil_dir, exist_ok=True)
+    for item in veri:
+        baslik = item.get("ilanBaslik") or ""
+        kurum = item.get("kurumAdi") or ""
+        guid = item.get("guid") or ""
+        if not baslik:
+            continue
 
-    try:
-        with sync_playwright() as p:
-            context = p.chromium.launch_persistent_context(
-                user_data_dir=profil_dir, headless=False,
-                args=['--no-sandbox', '--disable-blink-features=AutomationControlled']
-            )
-            page = context.new_page()
+        try:
+            dt = datetime.fromisoformat((item.get("basTarih") or "").replace("Z", "+00:00"))
+            tarih = dt.strftime("%d.%m.%Y")
+        except Exception:
+            tarih = datetime.now().strftime("%d.%m.%Y")
 
-            yanit = None
+        analiz = analiz_et(baslik + " " + kurum, zorunlu_kabul=True)
+        ilan_id = hashlib.md5(f"kk-{guid or baslik}".encode()).hexdigest()[:10]
+        link = f"https://kariyerkapisi.gov.tr/IlanDetay?i={guid}" if guid else "https://kariyerkapisi.gov.tr/isealim"
 
-            # 1. Yol: API yanıtını gerçekten bekle (sabit timeout yerine)
-            try:
-                with page.expect_response(lambda r: "GetIseAlimPage" in r.url, timeout=60000) as resp_info:
-                    page.goto("https://kariyerkapisi.gov.tr/isealim", timeout=60000)
-                resp = resp_info.value
-                print(f"[KK] API yakalandı: HTTP {resp.status}")
-                yanit = resp.json()
-            except Exception as e:
-                print(f"[KK] Doğal yakalama başarısız: {str(e)[:80]}")
-                # 2. Yol: Sayfa içinden direkt API çağır
-                try:
-                    page.wait_for_timeout(8000)
-                    yanit = page.evaluate("""async () => {
-                        try {
-                            const r = await fetch('https://api.kariyerkapisi.gov.tr/api/ilan/GetIseAlimPage', {
-                                method: 'POST',
-                                credentials: 'include',
-                                headers: {'Content-Type': 'application/json'},
-                                body: JSON.stringify({krM_ID: 0, searchText: "", il: "0", ilanTuru: "0"})
-                            });
-                            if (!r.ok) return {error: 'HTTP ' + r.status};
-                            return await r.json();
-                        } catch(e) { return {error: e.message}; }
-                    }""")
-                    if yanit and "error" in yanit:
-                        print(f"[KK] Direkt API hata: {yanit['error']}")
-                        yanit = None
-                    else:
-                        print(f"[KK] Direkt API başarılı")
-                except Exception as e2:
-                    print(f"[KK] Direkt API de başarısız: {str(e2)[:80]}")
-
-            if yanit and yanit.get("searchIlan"):
-                for item in yanit["searchIlan"]:
-                    baslik = item.get("ilanBaslik", "")
-                    kurum = item.get("kurumAdi", "")
-                    guid = item.get("guid", "")
-                    if not baslik:
-                        continue
-
-                    try:
-                        dt = datetime.fromisoformat(item.get("basTarih", "").replace("Z", "+00:00"))
-                        tarih = dt.strftime("%d.%m.%Y")
-                    except Exception:
-                        tarih = datetime.now().strftime("%d.%m.%Y")
-
-                    analiz = analiz_et(baslik + " " + kurum, zorunlu_kabul=True)
-                    ilan_id = hashlib.md5(f"kk-{guid or baslik}".encode()).hexdigest()[:10]
-                    link = f"https://kariyerkapisi.gov.tr/IlanDetay?i={guid}" if guid else "https://kariyerkapisi.gov.tr/isealim"
-
-                    ilanlar.append({
-                        "id": ilan_id,
-                        "kaynak": "Kariyer Kapısı",
-                        "kurum": kurum[:65],
-                        "baslik": baslik,
-                        "tarih": tarih,
-                        "egitim": analiz["egitim"],
-                        "ozet": f"{item.get('ilanTuru', '')} - {item.get('birimAdi', '')}".strip(" -")[:200],
-                        "link": link,
-                    })
-
-                print(f"[KK] {len(ilanlar)} ilan API'den alındı")
-            else:
-                print(f"[KK] ❌ API yanıtı alınamadı")
-
-            context.close()
-    except Exception as e:
-        print(f"[KK] Genel hata: {e}")
+        ilanlar.append({
+            "id": ilan_id,
+            "kaynak": "Kariyer Kapısı",
+            "kurum": kurum[:65],
+            "baslik": baslik,
+            "tarih": tarih,
+            "egitim": analiz["egitim"],
+            "ozet": f"{item.get('ilanTuru', '')} - {item.get('birimAdi', '')}".strip(" -")[:200],
+            "link": link,
+        })
 
     print(f"[Kariyer Kapısı] Toplam {len(ilanlar)} ilan")
     return ilanlar

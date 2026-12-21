@@ -1,4 +1,4 @@
-import os
+	import os
 import json
 import ssl
 import hashlib
@@ -27,6 +27,8 @@ PROFIL_KELIMELERI = [
     "sürekli işçi", "kamu işçisi", "belediye", "gaziantep", "şehitkamil", "şahinbey",
     "kilis", "kahramanmaraş", "şanlıurfa", "adıyaman", "matematik", "öğretmen"
 ]
+
+TR_CITIES = {"Adana","Adıyaman","Afyonkarahisar","Ağrı","Aksaray","Amasya","Ankara","Antalya","Ardahan","Artvin","Aydın","Balıkesir","Bartın","Batman","Bayburt","Bilecik","Bingöl","Bitlis","Bolu","Burdur","Bursa","Çanakkale","Çankırı","Çorum","Denizli","Diyarbakır","Düzce","Edirne","Elazığ","Erzincan","Erzurum","Eskişehir","Gaziantep","Giresun","Gümüşhane","Hakkari","Hatay","Iğdır","Isparta","İstanbul","İzmir","Kahramanmaraş","Karabük","Karaman","Kars","Kastamonu","Kayseri","Kırıkkale","Kırklareli","Kırşehir","Kilis","Kocaeli","Konya","Kütahya","Malatya","Manisa","Mardin","Mersin","Muğla","Muş","Nevşehir","Niğde","Ordu","Osmaniye","Rize","Sakarya","Samsun","Siirt","Sinop","Sivas","Şanlıurfa","Şırnak","Tekirdağ","Tokat","Trabzon","Tunceli","Uşak","Van","Yalova","Yozgat","Zonguldak"}
 
 ctx = ssl.create_default_context()
 ctx.check_hostname = False
@@ -306,7 +308,7 @@ def kariyer_kapisi_tara():
 
             page.on("response", on_response)
             page.goto("https://kariyerkapisi.gov.tr/isealim", timeout=60000)
-            page.wait_for_timeout(10000)
+            page.wait_for_timeout(15000)
 
             yanit = kutu["yanit"]
             if yanit and yanit.get("searchIlan"):
@@ -325,11 +327,7 @@ def kariyer_kapisi_tara():
 
                     analiz = analiz_et(baslik + " " + kurum, zorunlu_kabul=True)
                     ilan_id = hashlib.md5(f"kk-{guid or baslik}".encode()).hexdigest()[:10]
-
-                    if guid:
-                        link = f"https://kariyerkapisi.gov.tr/IlanDetay?i={guid}"
-                    else:
-                        link = "https://kariyerkapisi.gov.tr/isealim"
+                    link = f"https://kariyerkapisi.gov.tr/IlanDetay?i={guid}" if guid else "https://kariyerkapisi.gov.tr/isealim"
 
                     ilanlar.append({
                         "id": ilan_id,
@@ -506,6 +504,113 @@ def iskur_kurumdisi_tara():
     return ilanlar
 
 
+def parse_memurkapisi(tam):
+    tam = tam.strip()
+    tam_orijinal = tam
+
+    m = re.match(r'^(Bugün|Yarın|Son tarih belirtilmemiş|Arşiv|\d+\s*gün kaldı)(?:\s*·\s*[^·]+?)?\s+', tam)
+    if m:
+        tam = tam[m.end():]
+
+    kategori = ""
+    for kat in ["Sürekli İşçi","Sözleşmeli Personel","Kamu İşçisi","Büro Personeli",
+                "Öğretim Üyesi","Öğretim Elemanı","İşçi","Memur","Diğer","Kamu"]:
+        if tam.startswith(kat + " "):
+            kategori = kat
+            tam = tam[len(kat)+1:]
+            break
+
+    kpss = ""
+    m = re.search(r'\s+(P\d{2}(?:\s*,\s*P\d{2})*)\s*$', tam)
+    if m:
+        kpss = m.group(1)
+        tam = tam[:m.start()].strip()
+
+    egitim = ""
+    for eg in ["Tüm Düzeyler","İlköğretim","Ortaöğretim","Lise / Ön Lisans",
+               "Ön Lisans / Lisans","Lise","Ön Lisans","Lisans"]:
+        if tam.endswith(" " + eg):
+            egitim = eg
+            tam = tam[:-(len(eg)+1)].strip()
+            break
+
+    kisi = ""
+    m = re.search(r'\s+(\d+\s*kişi)\s*$', tam)
+    if m:
+        kisi = m.group(1)
+        tam = tam[:m.start()].strip()
+
+    cities = []
+    parcalar = tam.split(", ")
+    while parcalar and parcalar[-1].strip() in TR_CITIES:
+        cities.insert(0, parcalar.pop().strip())
+    tam = ", ".join(parcalar).strip()
+    if not cities:
+        for city in sorted(TR_CITIES, key=len, reverse=True):
+            if tam.endswith(" " + city):
+                cities.insert(0, city)
+                tam = tam[:-(len(city)+1)].strip()
+                break
+
+    baslik = tam.strip() or tam_orijinal[:200]
+    return {
+        "baslik": baslik,
+        "kategori": kategori,
+        "sehir": ", ".join(cities),
+        "kisi": kisi,
+        "egitim": egitim,
+        "kpss": kpss,
+    }
+
+
+def memurkapisi_tara():
+    print("\n=== MemurKapısı ===")
+    ilanlar = []
+    if requests is None:
+        return ilanlar
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+               "Accept-Language": "tr-TR,tr;q=0.9"}
+    try:
+        r = requests.get("https://memurkapisi.com/", headers=headers, timeout=20)
+        soup = BeautifulSoup(r.text, "html.parser")
+        gorulen = set()
+        for a in soup.select('a[href^="/ilan/"]'):
+            href = a["href"]
+            if href in gorulen:
+                continue
+            gorulen.add(href)
+            tam = a.get_text(" ", strip=True)
+            parsed = parse_memurkapisi(tam)
+
+            parcalar = parsed["baslik"].split()
+            kurum_parca = []
+            for p in parcalar:
+                if p.isdigit():
+                    break
+                kurum_parca.append(p)
+            kurum = " ".join(kurum_parca)[:65] if kurum_parca else parsed["baslik"][:65]
+
+            ozet_parca = [parsed["kategori"], parsed["sehir"], parsed["kisi"]]
+            if parsed["kpss"]:
+                ozet_parca.append(f"KPSS: {parsed['kpss']}")
+
+            ilan_id = hashlib.md5(f"mk-{href}".encode()).hexdigest()[:10]
+            ilanlar.append({
+                "id": ilan_id,
+                "kaynak": "MemurKapısı",
+                "kurum": kurum or "Kamu Kurumu",
+                "baslik": parsed["baslik"],
+                "tarih": datetime.now().strftime("%d.%m.%Y"),
+                "egitim": parsed["egitim"] or "Tüm Düzeyler / Belirtilmemiş",
+                "ozet": " | ".join(filter(None, ozet_parca))[:200],
+                "link": f"https://memurkapisi.com{href}",
+            })
+    except Exception as e:
+        print(f"[MK] Hata: {e}")
+    print(f"[MemurKapısı] Toplam {len(ilanlar)} ilan")
+    return ilanlar
+
+
 def main():
     print(f"🚀 Scraper başladı: {datetime.now().strftime('%d.%m.%Y %H:%M')}")
 
@@ -522,20 +627,18 @@ def main():
         (resmi_gazete_tara, "Resmî Gazete"),
         (kariyer_kapisi_tara, "Kariyer Kapısı"),
         (iskur_kurumdisi_tara, "İŞKUR"),
+        (memurkapisi_tara, "MemurKapısı"),
     ]:
         try:
             yeni_ilanlar.extend(kaynak_fn())
         except Exception as e:
             print(f"[{ad}] Kaynak çöktü: {e}")
 
-    # Mevcut ilanların id -> link haritası (link güncellemesi için)
     yeni_id_link = {i["id"]: i["link"] for i in yeni_ilanlar}
-
     mevcut_idler = {item["id"] for item in mevcut_ilanlar}
     yeni_eklenen_sayisi = 0
     link_guncellenen = 0
 
-    # Mevcut ilanların linklerini güncelle
     for item in mevcut_ilanlar:
         if item["id"] in yeni_id_link and item.get("link") != yeni_id_link[item["id"]]:
             item["link"] = yeni_id_link[item["id"]]

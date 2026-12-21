@@ -153,8 +153,11 @@ def ilan_detay_ayristir(baslik, html):
     metin = sade(soup.get_text(" "))
     tablo = sade(" ".join(t.get_text(" ") for t in soup.find_all("table")))
 
+    kpss_nums = list(dict.fromkeys(re.findall(r"\b(?:kpss ?)?p ?(3|93|94)\b", metin)))
+    kpss = [f"P{n}" for n in kpss_nums]
+
     egitim = []
-    if re.search(r"(?<!ön )(?<!ön-)\blisans\b", metin):
+    if re.search(r"(?<!ön )(?<!ön-)(?<!yüksek )\blisans\b", metin):
         egitim.append("Lisans")
     if re.search(r"\bön[ -]?lisans\b", metin):
         egitim.append("Ön Lisans")
@@ -163,9 +166,14 @@ def ilan_detay_ayristir(baslik, html):
     if re.search(r"\bilköğretim|\bilkokul", metin):
         egitim.append("İlköğretim")
 
-    kpss = [f"P{n}" for n in dict.fromkeys(re.findall(r"\b(?:kpss ?)?p ?(3|93|94)\b", metin))]
+    if not egitim:
+        if "3" in kpss_nums:
+            egitim.append("Lisans")
+        if "93" in kpss_nums:
+            egitim.append("Ön Lisans")
+        if "94" in kpss_nums:
+            egitim.append("Ortaöğretim")
 
-    # Meslekler yalnızca başlık + kadro tablosundan (genel şartlardaki kelimeler karışmasın)
     alan = sade(baslik) + " " + (tablo or metin)
     meslekler = [m.upper() for m in MESLEK_HAVUZU
                  if m != "kpss" and re.search(rf"\b{re.escape(m)}" + (r"\b" if len(m) <= 4 else ""), alan)]
@@ -175,14 +183,17 @@ def ilan_detay_ayristir(baslik, html):
 def ilan_gov_tr_detay_ekle(page, ilanlar):
     basarili = 0
     for ilan in ilanlar:
-        ad_id = ilan.pop("ad_id")
+        ad_id = ilan.pop("ad_id", None)
+        if not ad_id:
+            continue
         try:
-            html = page.evaluate("""async (id) => {
-                const r = await fetch('/api/api/services/app/AdDetail/GetAdDetail?id=' + id,
-                                      {signal: AbortSignal.timeout(20000)});
-                if (!r.ok) throw new Error('HTTP ' + r.status);
-                return (await r.json()).result.content;
-            }""", ad_id)
+            with page.expect_response(
+                lambda r: "GetAdDetail" in r.url and f"id={ad_id}" in r.url,
+                timeout=15000
+            ) as info:
+                page.goto(ilan["link"], timeout=30000)
+            data = info.value.json()
+            html = data.get("result", {}).get("content", "")
             egitim, kpss, meslekler = ilan_detay_ayristir(ilan["baslik"], html or "")
         except Exception as e:
             print(f"[ilan.gov.tr] Detay {ad_id} alınamadı: {str(e)[:80]}")
@@ -346,7 +357,6 @@ def resmi_gazete_tara():
 
 
 def kariyer_kapisi_tara():
-    # API GitHub Actions'tan erişilemiyor; kk.json PC'de kk_cek.py ile üretilir
     print("\n=== Kariyer Kapısı (kk.json) ===")
     ilanlar = []
     try:
@@ -429,8 +439,9 @@ def iskur_ilan_satirini_ayristir(s, uiid=""):
     }
 
 
-def iskur_kurumdisi_tara():
-    print("\n=== İŞKUR (Playwright + giriş) ===")
+def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
+    """il_filtresi: None = tüm iller, 'GAZİANTEP' = Gaziantep"""
+    print(f"\n=== {baslik_etiketi} (Playwright) ===")
     ilanlar = []
     if sync_playwright is None:
         return ilanlar
@@ -438,11 +449,10 @@ def iskur_kurumdisi_tara():
     TC = os.environ.get("ISKUR_TC", "")
     SIFRE = os.environ.get("ISKUR_SIFRE", "")
     if not TC or not SIFRE:
-        print("[İŞKUR] ISKUR_TC / ISKUR_SIFRE env yok — girişsiz devam")
+        print(f"[{baslik_etiketi}] ISKUR_TC / ISKUR_SIFRE env yok — girişsiz devam")
 
     profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_iskur")
     os.makedirs(profil_dir, exist_ok=True)
-    MAX_SAYFA = 10
 
     try:
         with sync_playwright() as p:
@@ -464,25 +474,48 @@ def iskur_kurumdisi_tara():
                     page.locator("#ctl04_ctlPageTop_ucUserLogin_ctlPersonalLogin").click()
                     page.wait_for_timeout(5000)
                     hala_girisli = page.locator("a:has-text('İş Arayan Girişi')").count() > 0
-                    print(f"[İŞKUR] Giriş: {'❌ BAŞARISIZ' if hala_girisli else '✅ BAŞARILI'}")
+                    print(f"[{baslik_etiketi}] Giriş: {'❌ BAŞARISIZ' if hala_girisli else '✅ BAŞARILI'}")
                     if not hala_girisli:
                         page.goto("https://esube.iskur.gov.tr/Istihdam/AcikIsIlanAra.aspx", timeout=30000)
                         page.wait_for_timeout(3000)
                 except Exception as e:
-                    print(f"[İŞKUR] Giriş hatası: {e}")
+                    print(f"[{baslik_etiketi}] Giriş hatası: {e}")
+
+            # İl filtresi seç
+            if il_filtresi:
+                try:
+                    secenek = page.evaluate("""(il) => {
+                        const sel = document.querySelector('#ctl04_ctlIl');
+                        if (!sel) return null;
+                        for (const o of sel.options) {
+                            if (o.text.toUpperCase().replace(/İ/g, 'I') === il.toUpperCase()) {
+                                return o.value;
+                            }
+                        }
+                        return null;
+                    }""", il_filtresi.replace("İ", "I"))
+
+                    if secenek:
+                        page.select_option("#ctl04_ctlIl", secenek)
+                        page.wait_for_timeout(1000)
+                        print(f"[{baslik_etiketi}] İl filtresi: {il_filtresi} (value={secenek})")
+                    else:
+                        print(f"[{baslik_etiketi}] ⚠️ {il_filtresi} seçeneği bulunamadı")
+                except Exception as e:
+                    print(f"[{baslik_etiketi}] İl filtresi seçilemedi: {e}")
 
             try:
                 page.locator("#ctl04_ctlAcikIsPageCommand_CommandItem_Search").click()
                 page.wait_for_timeout(10000)
             except Exception as e:
-                print(f"[İŞKUR] Ara butonu tıklanamadı: {e}")
+                print(f"[{baslik_etiketi}] Ara butonu tıklanamadı: {e}")
                 context.close()
                 return ilanlar
 
             bugun = datetime.now().strftime("%d.%m.%Y")
             gorulen_idler = set()
 
-            for sayfa_no in range(1, MAX_SAYFA + 1):
+            for sayfa_no in range(1, max_sayfa + 1):
                 satirlar = page.evaluate("""() => {
                     return Array.from(document.querySelectorAll('table tr')).map(tr => {
                         const txt = tr.innerText.replace(/\\s+/g, ' ').trim();
@@ -537,26 +570,57 @@ def iskur_kurumdisi_tara():
                     })
                     eklenen += 1
 
-                print(f"[İŞKUR] Sayfa {sayfa_no}: +{eklenen} ilan (toplam {len(ilanlar)})")
+                print(f"[{baslik_etiketi}] Sayfa {sayfa_no}: +{eklenen} ilan (toplam {len(ilanlar)})")
 
-                if sayfa_no < MAX_SAYFA:
+                # Yeni ilan gelmediyse son sayfadayız, dur
+                if eklenen == 0:
+                    print(f"[{baslik_etiketi}] Yeni ilan yok, son sayfa.")
+                    break
+
+                if sayfa_no < max_sayfa:
                     try:
                         sonraki = page.locator("#ctl04_ctlDataPagerDetay_btnNext")
                         if sonraki.count() == 0:
-                            print("[İŞKUR] Sonraki Sayfa butonu yok, dur.")
+                            print(f"[{baslik_etiketi}] Sonraki Sayfa butonu yok, dur.")
                             break
-                        sonraki.click()
-                        page.wait_for_timeout(6000)
+
+                        sonraki.scroll_into_view_if_needed()
+                        page.wait_for_timeout(2000)
+
+                        basarili = False
+                        for deneme in range(3):
+                            try:
+                                sonraki.click(timeout=60000)
+                                page.wait_for_timeout(6000)
+                                basarili = True
+                                break
+                            except Exception as e:
+                                print(f"[{baslik_etiketi}] Sayfa geçişi deneme {deneme+1}: {str(e)[:60]}")
+                                page.wait_for_timeout(3000)
+
+                        if not basarili:
+                            print(f"[{baslik_etiketi}] Sayfa geçişi 3 denemede başarısız, dur.")
+                            break
                     except Exception as e:
-                        print(f"[İŞKUR] Sayfa geçişi hata: {e}")
+                        print(f"[{baslik_etiketi}] Sayfa geçişi hata: {e}")
                         break
 
             context.close()
     except Exception as e:
-        print(f"[İŞKUR] Hata: {e}")
+        print(f"[{baslik_etiketi}] Hata: {e}")
 
-    print(f"[İŞKUR] Toplam {len(ilanlar)} ilan")
+    print(f"[{baslik_etiketi}] Toplam {len(ilanlar)} ilan")
     return ilanlar
+
+
+def iskur_kurumdisi_tara():
+    """Tüm iller, 10 sayfa — site için"""
+    return iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR Genel")
+
+
+def iskur_gaziantep_tara():
+    """Sadece Gaziantep, 30 sayfa — Telegram için"""
+    return iskur_tara_ortak(il_filtresi="GAZİANTEP", max_sayfa=30, baslik_etiketi="İŞKUR Gaziantep")
 
 
 def parse_memurkapisi(tam):
@@ -726,15 +790,34 @@ def memurkapisi_tara():
     return ilanlar
 
 
-def telegrama_uygun_mu(ilan):
+def telegrama_uygun_mu(ilan, debug=False):
     tam_metin = (ilan["baslik"] + " " + ilan["ozet"] + " " + ilan["egitim"]).lower()
+
     if PROFIL_EGITIM not in tam_metin and "tüm düzeyler" not in tam_metin:
+        if debug:
+            print(f"  ❌ Eğitim uyumsuz: {ilan['baslik'][:60]} | egitim='{ilan['egitim']}'")
         return False
-    if not any(k in tam_metin for k in PROFIL_KELIMELERI):
-        return False
+
+    # İŞKUR için: sadece Gaziantep'teki ilanlar geçsin
     if "İŞKUR" in ilan.get("kaynak", ""):
-        if "gaziantep" not in tam_metin:
+        if "gaziantep" in tam_metin:
+            if debug:
+                print(f"  ✅ İŞKUR Gaziantep: {ilan['baslik'][:50]}")
+            return True
+        else:
+            if debug:
+                print(f"  ❌ İŞKUR ama Gaziantep değil: {ilan['baslik'][:60]}")
             return False
+
+    # Diğer kaynaklar için kelime eşleşmesi
+    eslesen = [k for k in PROFIL_KELIMELERI if k in tam_metin]
+    if not eslesen:
+        if debug:
+            print(f"  ❌ Kelime eşleşmedi: {ilan['baslik'][:60]}")
+        return False
+
+    if debug:
+        print(f"  ✅ Geçti: {ilan['baslik'][:50]} | eşleşen: {eslesen[:3]}")
     return True
 
 
@@ -756,7 +839,8 @@ def main():
         (lambda: ilan_gov_tr_cek(ats=5, max_ilan=100), "ilan.gov.tr"),
         (resmi_gazete_tara, "Resmî Gazete"),
         (kariyer_kapisi_tara, "Kariyer Kapısı"),
-        (iskur_kurumdisi_tara, "İŞKUR"),
+        (iskur_kurumdisi_tara, "İŞKUR Genel"),
+        (iskur_gaziantep_tara, "İŞKUR Gaziantep"),
         (memurkapisi_tara, "MemurKapısı"),
     ]:
         try:
@@ -771,13 +855,16 @@ def main():
 
     yeni_eklenen = 0
     telegram_gonderilen = 0
+    debug_sayac = 0
     for ilan in yeni_liste:
         if ilan["id"] not in eski_idler:
             yeni_eklenen += 1
-            if telegrama_uygun_mu(ilan):
+            debug = debug_sayac < 15
+            if telegrama_uygun_mu(ilan, debug=debug):
                 telegram_gonderilen += 1
                 msj = f"🚨 <b>Profilinize Uygun Yeni Kamu/İş İlanı!</b>\n\n📌 <b>Kaynak:</b> {ilan['kaynak']}\n🏛 <b>Kurum:</b> {ilan['kurum']}\n📝 <b>İlan:</b> {ilan['baslik']}\n\n🔗 <a href='{ilan['link']}'>İlanı Aç</a>"
                 telegram_gonder(msj)
+            debug_sayac += 1
 
     guncel_veri = {
         "guncelleme": datetime.now().strftime("%d.%m.%Y %H:%M"),

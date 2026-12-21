@@ -28,8 +28,6 @@ PROFIL_KELIMELERI = [
     "kilis", "kahramanmaraş", "şanlıurfa", "adıyaman", "matematik", "öğretmen"
 ]
 
-ISKUR_SEHIR = "GAZİANTEP"
-
 TR_CITIES = {"Adana","Adıyaman","Afyonkarahisar","Ağrı","Aksaray","Amasya","Ankara","Antalya","Ardahan","Artvin","Aydın","Balıkesir","Bartın","Batman","Bayburt","Bilecik","Bingöl","Bitlis","Bolu","Burdur","Bursa","Çanakkale","Çankırı","Çorum","Denizli","Diyarbakır","Düzce","Edirne","Elazığ","Erzincan","Erzurum","Eskişehir","Gaziantep","Giresun","Gümüşhane","Hakkari","Hatay","Iğdır","Isparta","İstanbul","İzmir","Kahramanmaraş","Karabük","Karaman","Kars","Kastamonu","Kayseri","Kırıkkale","Kırklareli","Kırşehir","Kilis","Kocaeli","Konya","Kütahya","Malatya","Manisa","Mardin","Mersin","Muğla","Muş","Nevşehir","Niğde","Ordu","Osmaniye","Rize","Sakarya","Samsun","Siirt","Sinop","Sivas","Şanlıurfa","Şırnak","Tekirdağ","Tokat","Trabzon","Tunceli","Uşak","Van","Yalova","Yozgat","Zonguldak"}
 
 ctx = ssl.create_default_context()
@@ -300,19 +298,40 @@ def kariyer_kapisi_tara():
             )
             page = context.new_page()
 
-            kutu = {"yanit": None}
-            def on_response(r):
-                if "GetIseAlimPage" in r.url:
-                    try:
-                        kutu["yanit"] = r.json()
-                    except Exception:
-                        pass
+            yanit = None
 
-            page.on("response", on_response)
-            page.goto("https://kariyerkapisi.gov.tr/isealim", timeout=60000)
-            page.wait_for_timeout(15000)
+            # 1. Yol: API yanıtını gerçekten bekle (sabit timeout yerine)
+            try:
+                with page.expect_response(lambda r: "GetIseAlimPage" in r.url, timeout=60000) as resp_info:
+                    page.goto("https://kariyerkapisi.gov.tr/isealim", timeout=60000)
+                resp = resp_info.value
+                print(f"[KK] API yakalandı: HTTP {resp.status}")
+                yanit = resp.json()
+            except Exception as e:
+                print(f"[KK] Doğal yakalama başarısız: {str(e)[:80]}")
+                # 2. Yol: Sayfa içinden direkt API çağır
+                try:
+                    page.wait_for_timeout(8000)
+                    yanit = page.evaluate("""async () => {
+                        try {
+                            const r = await fetch('https://api.kariyerkapisi.gov.tr/api/ilan/GetIseAlimPage', {
+                                method: 'POST',
+                                credentials: 'include',
+                                headers: {'Content-Type': 'application/json'},
+                                body: JSON.stringify({krM_ID: 0, searchText: "", il: "0", ilanTuru: "0"})
+                            });
+                            if (!r.ok) return {error: 'HTTP ' + r.status};
+                            return await r.json();
+                        } catch(e) { return {error: e.message}; }
+                    }""")
+                    if yanit and "error" in yanit:
+                        print(f"[KK] Direkt API hata: {yanit['error']}")
+                        yanit = None
+                    else:
+                        print(f"[KK] Direkt API başarılı")
+                except Exception as e2:
+                    print(f"[KK] Direkt API de başarısız: {str(e2)[:80]}")
 
-            yanit = kutu["yanit"]
             if yanit and yanit.get("searchIlan"):
                 for item in yanit["searchIlan"]:
                     baslik = item.get("ilanBaslik", "")
@@ -343,10 +362,12 @@ def kariyer_kapisi_tara():
                     })
 
                 print(f"[KK] {len(ilanlar)} ilan API'den alındı")
+            else:
+                print(f"[KK] ❌ API yanıtı alınamadı")
 
             context.close()
     except Exception as e:
-        print(f"[KK] Hata: {e}")
+        print(f"[KK] Genel hata: {e}")
 
     print(f"[Kariyer Kapısı] Toplam {len(ilanlar)} ilan")
     return ilanlar
@@ -394,7 +415,7 @@ def iskur_ilan_satirini_ayristir(s, uiid=""):
 
 
 def iskur_kurumdisi_tara():
-    print("\n=== İŞKUR (Playwright + giriş) — sadece Gaziantep ===")
+    print("\n=== İŞKUR (Playwright + giriş) ===")
     ilanlar = []
     if sync_playwright is None:
         return ilanlar
@@ -406,7 +427,7 @@ def iskur_kurumdisi_tara():
 
     profil_dir = os.path.join(tempfile.gettempdir(), "pw_profil_iskur")
     os.makedirs(profil_dir, exist_ok=True)
-    MAX_SAYFA = 30
+    MAX_SAYFA = 10
 
     try:
         with sync_playwright() as p:
@@ -462,7 +483,6 @@ def iskur_kurumdisi_tara():
                 }""")
 
                 eklenen = 0
-                gaziantep_harici = 0
                 for satir in satirlar:
                     s = satir["text"]
                     uiid = satir["uiid"]
@@ -470,12 +490,6 @@ def iskur_kurumdisi_tara():
                         continue
 
                     parsed = iskur_ilan_satirini_ayristir(s, uiid)
-
-                    # Sadece Gaziantep
-                    yer_upper = parsed["yer"].upper().replace("İ", "I")
-                    if ISKUR_SEHIR.upper().replace("İ", "I") not in yer_upper:
-                        gaziantep_harici += 1
-                        continue
 
                     benzersiz_anahtar = f"{parsed['baslik']}-{parsed['isyeri']}-{parsed['ilan_no']}"
                     ilan_id = hashlib.md5(f"iskur-{benzersiz_anahtar}".encode()).hexdigest()[:10]
@@ -508,7 +522,7 @@ def iskur_kurumdisi_tara():
                     })
                     eklenen += 1
 
-                print(f"[İŞKUR] Sayfa {sayfa_no}: +{eklenen} Gaziantep (toplam {len(ilanlar)}), {gaziantep_harici} diğer il atlandı")
+                print(f"[İŞKUR] Sayfa {sayfa_no}: +{eklenen} ilan (toplam {len(ilanlar)})")
 
                 if sayfa_no < MAX_SAYFA:
                     try:
@@ -526,7 +540,7 @@ def iskur_kurumdisi_tara():
     except Exception as e:
         print(f"[İŞKUR] Hata: {e}")
 
-    print(f"[İŞKUR] Toplam {len(ilanlar)} Gaziantep ilanı")
+    print(f"[İŞKUR] Toplam {len(ilanlar)} ilan")
     return ilanlar
 
 
@@ -590,7 +604,6 @@ def parse_memurkapisi(tam):
 
 
 def memurkapisi_detay_cek(url):
-    """Detay sayfasından eğitim, KPSS, meslek kelimelerini çıkar."""
     if requests is None:
         return None
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
@@ -704,13 +717,15 @@ def telegrama_uygun_mu(ilan):
         return False
     if not any(k in tam_metin for k in PROFIL_KELIMELERI):
         return False
+    if "İŞKUR" in ilan.get("kaynak", ""):
+        if "gaziantep" not in tam_metin:
+            return False
     return True
 
 
 def main():
     print(f"🚀 Scraper başladı: {datetime.now().strftime('%d.%m.%Y %H:%M')}")
 
-    # Eski json'dan ID'leri al (Telegram karşılaştırması için)
     eski_idler = set()
     try:
         with open("ilanlar.json", "r", encoding="utf-8") as f:
@@ -721,7 +736,6 @@ def main():
     except Exception:
         print("📂 Eski json yok, sıfırdan başlanıyor")
 
-    # Tüm kaynakları yeniden tara
     yeni_ilanlar = []
     for kaynak_fn, ad in [
         (lambda: ilan_gov_tr_cek(ats=5, max_ilan=100), "ilan.gov.tr"),
@@ -735,22 +749,21 @@ def main():
         except Exception as e:
             print(f"[{ad}] Kaynak çöktü: {e}")
 
-    # Dublikat temizle
     benzersiz = {}
     for i in yeni_ilanlar:
         benzersiz[i["id"]] = i
     yeni_liste = list(benzersiz.values())
 
-    # Telegram: yeni olanlar (eski json'da olmayanlar)
     yeni_eklenen = 0
+    telegram_gonderilen = 0
     for ilan in yeni_liste:
         if ilan["id"] not in eski_idler:
             yeni_eklenen += 1
             if telegrama_uygun_mu(ilan):
+                telegram_gonderilen += 1
                 msj = f"🚨 <b>Profilinize Uygun Yeni Kamu/İş İlanı!</b>\n\n📌 <b>Kaynak:</b> {ilan['kaynak']}\n🏛 <b>Kurum:</b> {ilan['kurum']}\n📝 <b>İlan:</b> {ilan['baslik']}\n\n🔗 <a href='{ilan['link']}'>İlanı Aç</a>"
                 telegram_gonder(msj)
 
-    # json'u TAMAMEN yeni tarama sonuçlarıyla değiştir
     guncel_veri = {
         "guncelleme": datetime.now().strftime("%d.%m.%Y %H:%M"),
         "ilanlar": yeni_liste[:1000]
@@ -759,7 +772,7 @@ def main():
     with open("ilanlar.json", "w", encoding="utf-8") as f:
         json.dump(guncel_veri, f, ensure_ascii=False, indent=2)
 
-    print(f"\n✅ TAMAMLANDI: {len(yeni_liste)} ilan (json sıfırdan yazıldı), {yeni_eklenen} yeni (Telegram gönderildi)")
+    print(f"\n✅ TAMAMLANDI: {len(yeni_liste)} ilan, {yeni_eklenen} yeni, {telegram_gonderilen} Telegram gönderildi")
     print(f"   Eski: {len(eski_idler)} → Yeni: {len(yeni_liste)}")
 
 

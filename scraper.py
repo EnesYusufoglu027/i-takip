@@ -133,6 +133,7 @@ def _ilan_gov_tr_donustur(ad):
     ilan_id = hashlib.md5(f"ilangovtr-{ad['id']}".encode()).hexdigest()[:10]
     return {
         "id": ilan_id,
+        "ad_id": ad["id"],
         "kaynak": "ilan.gov.tr",
         "kurum": (ad.get("advertiserName") or "Kamu Kurumu")[:65],
         "baslik": ad.get("title", ""),
@@ -141,6 +142,64 @@ def _ilan_gov_tr_donustur(ad):
         "ozet": ", ".join(dict.fromkeys(ozet_parcalari))[:200],
         "link": f"https://www.ilan.gov.tr{ad['urlStr']}",
     }
+
+
+def ilan_detay_ayristir(baslik, html):
+    soup = BeautifulSoup(html, "html.parser")
+
+    def sade(t):
+        return re.sub(r"\s+", " ", t.replace("İ", "i")).lower()
+
+    metin = sade(soup.get_text(" "))
+    tablo = sade(" ".join(t.get_text(" ") for t in soup.find_all("table")))
+
+    egitim = []
+    if re.search(r"(?<!ön )(?<!ön-)\blisans\b", metin):
+        egitim.append("Lisans")
+    if re.search(r"\bön[ -]?lisans\b", metin):
+        egitim.append("Ön Lisans")
+    if re.search(r"\bortaöğretim|\blise(?!ns)", metin):
+        egitim.append("Ortaöğretim")
+    if re.search(r"\bilköğretim|\bilkokul", metin):
+        egitim.append("İlköğretim")
+
+    kpss = [f"P{n}" for n in dict.fromkeys(re.findall(r"\b(?:kpss ?)?p ?(3|93|94)\b", metin))]
+
+    # Meslekler yalnızca başlık + kadro tablosundan (genel şartlardaki kelimeler karışmasın)
+    alan = sade(baslik) + " " + (tablo or metin)
+    meslekler = [m.upper() for m in MESLEK_HAVUZU
+                 if m != "kpss" and re.search(rf"\b{re.escape(m)}" + (r"\b" if len(m) <= 4 else ""), alan)]
+    return egitim, kpss, meslekler
+
+
+def ilan_gov_tr_detay_ekle(page, ilanlar):
+    basarili = 0
+    for ilan in ilanlar:
+        ad_id = ilan.pop("ad_id")
+        try:
+            html = page.evaluate("""async (id) => {
+                const r = await fetch('/api/api/services/app/AdDetail/GetAdDetail?id=' + id,
+                                      {signal: AbortSignal.timeout(20000)});
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return (await r.json()).result.content;
+            }""", ad_id)
+            egitim, kpss, meslekler = ilan_detay_ayristir(ilan["baslik"], html or "")
+        except Exception as e:
+            print(f"[ilan.gov.tr] Detay {ad_id} alınamadı: {str(e)[:80]}")
+            continue
+
+        basarili += 1
+        if egitim:
+            ilan["egitim"] = ", ".join(egitim)
+        ek = []
+        if kpss:
+            ek.append("KPSS: " + ", ".join(kpss))
+        if meslekler:
+            ek.append("Meslekler: " + ", ".join(meslekler[:6]))
+        ilan["ozet"] = " | ".join(ek + [ilan["ozet"]])[:250]
+        page.wait_for_timeout(300)
+
+    print(f"[ilan.gov.tr] Detay: {basarili}/{len(ilanlar)} başarılı")
 
 
 def ilan_gov_tr_cek(ats=5, max_ilan=100):
@@ -205,12 +264,17 @@ def ilan_gov_tr_cek(ats=5, max_ilan=100):
                 if sayfa > 20:
                     break
 
+            page.remove_listener("response", on_response)
+            ilanlar = list({i["id"]: i for i in ilanlar}.values())[:max_ilan]
+            ilan_gov_tr_detay_ekle(page, ilanlar)
             context.close()
     except Exception as e:
         print(f"[ilan.gov.tr] Hata: {e}")
 
     benzersiz = {i["id"]: i for i in ilanlar}
     sonuc = list(benzersiz.values())[:max_ilan]
+    for i in sonuc:
+        i.pop("ad_id", None)
     print(f"[ilan.gov.tr] Toplam {len(sonuc)} benzersiz ilan")
     return sonuc
 

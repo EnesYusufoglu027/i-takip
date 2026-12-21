@@ -440,7 +440,6 @@ def iskur_ilan_satirini_ayristir(s, uiid=""):
 
 
 def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
-    """il_filtresi: None = tüm iller, 'GAZİANTEP' = Gaziantep"""
     print(f"\n=== {baslik_etiketi} (Playwright) ===")
     ilanlar = []
     if sync_playwright is None:
@@ -481,7 +480,6 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
                 except Exception as e:
                     print(f"[{baslik_etiketi}] Giriş hatası: {e}")
 
-            # İl filtresi seç
             if il_filtresi:
                 try:
                     secenek = page.evaluate("""(il) => {
@@ -516,19 +514,26 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
             gorulen_idler = set()
 
             for sayfa_no in range(1, max_sayfa + 1):
-                satirlar = page.evaluate("""() => {
-                    return Array.from(document.querySelectorAll('table tr')).map(tr => {
-                        const txt = tr.innerText.replace(/\\s+/g, ' ').trim();
-                        const link = tr.querySelector('a[href*="PopupJobDetails"]');
-                        const href = link ? link.getAttribute('href') : '';
-                        let uiid = '';
-                        if (href) {
-                            const m = href.match(/uiID=([^&']+)/);
-                            if (m) uiid = m[1];
-                        }
-                        return {text: txt, uiid: uiid};
-                    }).filter(x => x.text.length > 40);
-                }""")
+                satirlar = []
+                for deneme in range(3):
+                    try:
+                        satirlar = page.evaluate("""() => {
+                            return Array.from(document.querySelectorAll('table tr')).map(tr => {
+                                const txt = tr.innerText.replace(/\\s+/g, ' ').trim();
+                                const link = tr.querySelector('a[href*="PopupJobDetails"]');
+                                const href = link ? link.getAttribute('href') : '';
+                                let uiid = '';
+                                if (href) {
+                                    const m = href.match(/uiID=([^&']+)/);
+                                    if (m) uiid = m[1];
+                                }
+                                return {text: txt, uiid: uiid};
+                            }).filter(x => x.text.length > 40);
+                        }""")
+                        break
+                    except Exception as e:
+                        print(f"[{baslik_etiketi}] Sayfa okuma deneme {deneme+1}: {str(e)[:50]}")
+                        page.wait_for_timeout(3000)
 
                 eklenen = 0
                 for satir in satirlar:
@@ -572,7 +577,6 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
 
                 print(f"[{baslik_etiketi}] Sayfa {sayfa_no}: +{eklenen} ilan (toplam {len(ilanlar)})")
 
-                # Yeni ilan gelmediyse son sayfadayız, dur
                 if eklenen == 0:
                     print(f"[{baslik_etiketi}] Yeni ilan yok, son sayfa.")
                     break
@@ -614,12 +618,10 @@ def iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR"):
 
 
 def iskur_kurumdisi_tara():
-    """Tüm iller, 10 sayfa — site için"""
     return iskur_tara_ortak(il_filtresi=None, max_sayfa=10, baslik_etiketi="İŞKUR Genel")
 
 
 def iskur_gaziantep_tara():
-    """Sadece Gaziantep, 30 sayfa — Telegram için"""
     return iskur_tara_ortak(il_filtresi="GAZİANTEP", max_sayfa=30, baslik_etiketi="İŞKUR Gaziantep")
 
 
@@ -798,7 +800,6 @@ def telegrama_uygun_mu(ilan, debug=False):
             print(f"  ❌ Eğitim uyumsuz: {ilan['baslik'][:60]} | egitim='{ilan['egitim']}'")
         return False
 
-    # İŞKUR için: sadece Gaziantep'teki ilanlar geçsin
     if "İŞKUR" in ilan.get("kaynak", ""):
         if "gaziantep" in tam_metin:
             if debug:
@@ -809,7 +810,6 @@ def telegrama_uygun_mu(ilan, debug=False):
                 print(f"  ❌ İŞKUR ama Gaziantep değil: {ilan['baslik'][:60]}")
             return False
 
-    # Diğer kaynaklar için kelime eşleşmesi
     eslesen = [k for k in PROFIL_KELIMELERI if k in tam_metin]
     if not eslesen:
         if debug:
@@ -859,7 +859,11 @@ def main():
     for ilan in yeni_liste:
         if ilan["id"] not in eski_idler:
             yeni_eklenen += 1
-            debug = debug_sayac < 15
+
+            tam_metin = (ilan["baslik"] + " " + ilan["ozet"] + " " + ilan["egitim"]).lower()
+            is_gaziantep_iskur = "İŞKUR" in ilan.get("kaynak", "") and "gaziantep" in tam_metin
+            debug = debug_sayac < 15 or is_gaziantep_iskur
+
             if telegrama_uygun_mu(ilan, debug=debug):
                 telegram_gonderilen += 1
                 msj = f"🚨 <b>Profilinize Uygun Yeni Kamu/İş İlanı!</b>\n\n📌 <b>Kaynak:</b> {ilan['kaynak']}\n🏛 <b>Kurum:</b> {ilan['kurum']}\n📝 <b>İlan:</b> {ilan['baslik']}\n\n🔗 <a href='{ilan['link']}'>İlanı Aç</a>"

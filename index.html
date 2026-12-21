@@ -132,8 +132,8 @@
         <div class="profile-info">
             <div class="profile-icon">🎓</div>
             <div class="profile-text">
-                <strong id="profHeaderTitle">İlköğretim Matematik Öğretmenliği (Lisans)</strong>
-                <span id="profHeaderSub">Kodlar: 4521, 4001, 6225 • P3: 80,147 • Tüm Türkiye</span>
+                <strong id="profHeaderTitle">Profil Boş</strong>
+                <span id="profHeaderSub">Profilini doldurun kişiselleştirilmiş eşleştirme yapılsın</span>
             </div>
         </div>
         <button class="edit-link" onclick="toggleProfile()">Profili Düzenle</button>
@@ -155,7 +155,7 @@
             </div>
             <div class="form-row">
                 <label>KPSS Puanınız</label>
-                <input type="number" step="0.001" id="profScoreInput" value="80.147">
+                <input type="number" step="0.001" id="profScoreInput" placeholder="Örn: 80.147">
             </div>
         </div>
 
@@ -173,7 +173,7 @@
         <div class="form-row">
             <label>Sahip Olduğunuz Sertifika ve Belgeler (İşaretleyin)</label>
             <div class="cert-checks">
-                <label class="cert-label"><input type="checkbox" id="cert6225" checked> Bilgisayar Dersi / Sertifikası (6225)</label>
+                <label class="cert-label"><input type="checkbox" id="cert6225"> Bilgisayar Dersi / Sertifikası (6225)</label>
                 <label class="cert-label"><input type="checkbox" id="cert6514"> B Sınıfı Ehliyet (6514)</label>
                 <label class="cert-label"><input type="checkbox" id="certOgg"> Özel Güvenlik Kartı (7322)</label>
                 <label class="cert-label"><input type="checkbox" id="certAsci"> Aşçılık / Hijyen Sertifikası</label>
@@ -183,7 +183,7 @@
 
         <div class="form-row">
             <label>Takip Etmek İstediğiniz Ek Kelimeler & Şehirler (Virgülle ayırın)</label>
-            <textarea id="profKeywordsInput" rows="2"></textarea>
+            <textarea id="profKeywordsInput" rows="2" placeholder="Örn: memur, büro personeli, veri hazırlama, vhki, gaziantep"></textarea>
         </div>
         <button class="btn-save" onclick="saveProfile()">Profili Kaydet ve İlanları Eşleştir</button>
     </div>
@@ -200,7 +200,7 @@
         </div>
 
         <div class="pill-row">
-            <button id="pillMatch" class="pill active" onclick="toggleOnlyMatch()">✓ Bana uyabilecekler</button>
+            <button id="pillMatch" class="pill" onclick="toggleOnlyMatch()">Bana uyabilecekler</button>
             <select id="cityFilter" class="pill-select" onchange="renderKurum()">
                 <option value="">📍 İl (Tüm Türkiye)</option>
                 <option value="gaziantep">Gaziantep</option>
@@ -216,9 +216,9 @@
                 <option value="">🏛 Kaynak (Tümü)</option>
                 <option value="ilan.gov.tr">ilan.gov.tr</option>
                 <option value="Kariyer Kapısı">Kariyer Kapısı</option>
-                <option value="İŞKUR Belediye / Kurum Dışı">İŞKUR Belediye / İşçi</option>
-                <option value="İŞKUR Kamu İş İlanları">İŞKUR Kamu İş</option>
+                <option value="İŞKUR Açık İş">İŞKUR Açık İş</option>
                 <option value="Resmî Gazete">Resmî Gazete</option>
+                <option value="MemurKapısı">MemurKapısı</option>
             </select>
         </div>
 
@@ -277,7 +277,7 @@
 
     <div class="disclaimer">
         Tüm ilan ve kadro verileri kısıtlama olmadan açık olarak sunulmaktadır.<br>
-        İlan kartlarındaki başvuru butonları sizi doğrudan ilgili kurumun (ilan.gov.tr, Kariyer Kapısı, İŞKUR, Resmî Gazete, ÖSYM AİS) resmî sayfasına yönlendirir.
+        İlan kartlarındaki başvuru butonları sizi doğrudan ilgili kurumun (ilan.gov.tr, Kariyer Kapısı, İŞKUR, Resmî Gazete, MemurKapısı, ÖSYM AİS) resmî sayfasına yönlendirir.
     </div>
 </div>
 
@@ -314,7 +314,7 @@
     ];
 
     let allIlanlar = [];
-    let onlyMatch = true;
+    let onlyMatch = false;
     let onlyMerkeziMatch = true;
     let selectedPillKey = "";
     let hiddenIds = JSON.parse(localStorage.getItem('hiddenIlanlar') || '[]');
@@ -322,16 +322,20 @@
 
     let profile = JSON.parse(localStorage.getItem('universalProfile') || JSON.stringify({
         edu: "Lisans",
-        score: "80.147",
-        dept: "İlköğretim Matematik Öğretmenliği",
-        deptCode: "4521",
-        c6225: true,
+        score: "",
+        dept: "",
+        deptCode: "",
+        c6225: false,
         c6514: false,
         cOgg: false,
         cAsci: false,
         cYds: false,
-        keywords: "memur, büro personeli, veri hazırlama, vhki, bilgisayar işletmeni, zabıt katibi, yurt yönetim, destek personeli, gaziantep"
+        keywords: ""
     }));
+
+    function profilBosMu() {
+        return !profile.dept && !profile.deptCode && !profile.keywords;
+    }
 
     function getActiveCodes() {
         let codes = [];
@@ -349,8 +353,15 @@
 
     function syncProfileUI() {
         const codes = getActiveCodes();
-        document.getElementById('profHeaderTitle').innerText = `${profile.dept || 'Genel Aday'} (${profile.edu})`;
-        document.getElementById('profHeaderSub').innerText = `Uygun Kodlar: ${codes.join(', ')} • Puan: ${profile.score.replace('.', ',')}`;
+        const bosMu = profilBosMu();
+        
+        if (bosMu) {
+            document.getElementById('profHeaderTitle').innerText = "Profil Boş";
+            document.getElementById('profHeaderSub').innerText = "Profilini doldurun kişiselleştirilmiş eşleştirme yapılsın";
+        } else {
+            document.getElementById('profHeaderTitle').innerText = `${profile.dept || 'Genel Aday'} (${profile.edu})`;
+            document.getElementById('profHeaderSub').innerText = `Uygun Kodlar: ${codes.join(', ')}${profile.score ? ' • Puan: ' + profile.score.replace('.', ',') : ''}`;
+        }
 
         document.getElementById('profEduInput').value = profile.edu;
         document.getElementById('profScoreInput').value = profile.score;
@@ -379,7 +390,7 @@
     function saveProfile() {
         profile = {
             edu: document.getElementById('profEduInput').value,
-            score: document.getElementById('profScoreInput').value || "80.000",
+            score: document.getElementById('profScoreInput').value || "",
             dept: document.getElementById('profDeptInput').value.trim(),
             deptCode: document.getElementById('profDeptCodeInput').value.trim(),
             c6225: document.getElementById('cert6225').checked,
@@ -392,6 +403,18 @@
         localStorage.setItem('universalProfile', JSON.stringify(profile));
         syncProfileUI();
         toggleProfile();
+        
+        // Profil doldurulduysa filtreyi aktif et, boşsa kapat
+        if (profilBosMu()) {
+            onlyMatch = false;
+            document.getElementById('pillMatch').classList.remove('active');
+            document.getElementById('pillMatch').innerText = "Bana uyabilecekler";
+        } else {
+            onlyMatch = true;
+            document.getElementById('pillMatch').classList.add('active');
+            document.getElementById('pillMatch').innerText = "✓ Bana uyabilecekler";
+        }
+        
         renderKurum();
         renderMerkezi();
     }
@@ -436,14 +459,17 @@
         document.getElementById('cityFilter').value = "";
         document.getElementById('sourceFilter').value = "";
         selectedPillKey = "";
-        onlyMatch = true;
-        document.getElementById('pillMatch').classList.add('active');
-        document.getElementById('pillMatch').innerText = "✓ Bana uyabilecekler";
+        onlyMatch = !profilBosMu();
+        document.getElementById('pillMatch').classList.toggle('active', onlyMatch);
+        document.getElementById('pillMatch').innerText = onlyMatch ? "✓ Bana uyabilecekler" : "Bana uyabilecekler";
         renderCategoryPills();
         renderKurum();
     }
 
     function checkKurumMatch(item) {
+        // Profil boşsa filtre uygulama, tüm ilanlar geçsin
+        if (profilBosMu()) return true;
+
         const txt = (item.baslik + " " + item.kurum + " " + (item.ozet || "") + " " + (item.egitim || "")).toLowerCase();
         const eduOk = (item.egitim || "").includes(profile.edu) || (item.egitim || "").includes("Tüm Düzeyler");
 
@@ -481,6 +507,7 @@
         if (kaynak.includes("Kariyer Kapısı")) return "Kariyer Kapısı'nda Başvur ↗";
         if (kaynak.includes("İŞKUR")) return "İŞKUR İlanına Git & Başvur ↗";
         if (kaynak.includes("ilan.gov.tr")) return "İlanı ilan.gov.tr'de Aç ↗";
+        if (kaynak.includes("MemurKapısı")) return "İlanı MemurKapısı'nda Aç ↗";
         return "Resmî İlan Metnini Aç ↗";
     }
 
@@ -522,6 +549,7 @@
                         <span class="chip amber">📅 ${item.tarih}</span>
                         <span class="chip">🏛 ${item.kaynak}</span>
                         ${item.egitim ? `<span class="chip green">🎓 ${item.egitim}</span>` : ''}
+                        ${item.ozet ? `<span class="chip">${item.ozet}</span>` : ''}
                     </div>
                     <div class="job-footer">
                         <a href="${item.link}" target="_blank" class="btn-apply">${getApplyButtonLabel(item.kaynak)}</a>
@@ -567,17 +595,17 @@
         const q = document.getElementById('merkeziSearch').value.toLowerCase().trim();
         const city = document.getElementById('merkeziCityFilter').value;
         document.getElementById('tercihCount').innerText = savedTercihler.length;
-        const userScore = parseFloat(profile.score.replace(',', '.')) || 80.147;
+        const userScore = parseFloat((profile.score || "0").replace(',', '.')) || 0;
 
         const list = MERKEZI_HAVUZ.filter(k => {
-            if (onlyMerkeziMatch && !checkMerkeziEligibility(k)) return false;
+            if (onlyMerkeziMatch && !profilBosMu() && !checkMerkeziEligibility(k)) return false;
             if (city && !k.yer.includes(city)) return false;
             if (q && !(k.unvan + " " + k.kurum + " " + k.yer + " " + k.osym + " " + k.sart).toLowerCase().includes(q)) return false;
             return true;
         });
 
         if (list.length === 0) {
-            document.getElementById('merkeziListesi').innerHTML = `<div class="kadro-card" style="text-align:center; color:var(--muted);">Seçili profil şartlarınıza (${profile.edu} • ${getActiveCodes().join(', ')}) uygun kadro bulunamadı. Üstteki butondan tüm kadroları açabilir veya profilinizdeki sertifikaları güncelleyebilirsiniz.</div>`;
+            document.getElementById('merkeziListesi').innerHTML = `<div class="kadro-card" style="text-align:center; color:var(--muted);">Seçili profil şartlarınıza uygun kadro bulunamadı. Üstteki butondan tüm kadroları açabilir veya profilinizi doldurabilirsiniz.</div>`;
             return;
         }
 
@@ -597,7 +625,7 @@
                         <span>Düzey</span><strong>${k.egitim}</strong>
                     </div>
                     <div class="puan-compare">
-                        Önceki atama taban puanı: <strong>${k.taban.toFixed(2).replace('.', ',')}</strong> • Senin puanın: <strong>${userScore.toFixed(3).replace('.', ',')}</strong>
+                        Önceki atama taban puanı: <strong>${k.taban.toFixed(2).replace('.', ',')}</strong>${userScore > 0 ? ` • Senin puanın: <strong>${userScore.toFixed(3).replace('.', ',')}</strong>` : ''}
                     </div>
                     <div class="osym-row">
                         <div><span style="color:var(--muted); margin-right:8px;">ÖSYM kodu</span><span class="osym-kod">${k.osym}</span></div>
@@ -622,7 +650,21 @@
             const res = await fetch('ilanlar.json?t=' + new Date().getTime());
             const data = await res.json();
             allIlanlar = data.ilanlar || [];
-            const matchCount = allIlanlar.filter(checkKurumMatch).length;
+            
+            // Profil boşsa "Bana uyabilecekler" filtresini otomatik kapat
+            if (profilBosMu()) {
+                onlyMatch = false;
+                const btn = document.getElementById('pillMatch');
+                btn.classList.remove('active');
+                btn.innerText = "Bana uyabilecekler";
+            } else {
+                onlyMatch = true;
+                const btn = document.getElementById('pillMatch');
+                btn.classList.add('active');
+                btn.innerText = "✓ Bana uyabilecekler";
+            }
+            
+            const matchCount = profilBosMu() ? allIlanlar.length : allIlanlar.filter(checkKurumMatch).length;
             document.getElementById('metaLine').innerText = `${allIlanlar.length} açık ilan • Son tarama: ${data.guncelleme || 'bugün'} • ${matchCount} ilan profilinize uygun`;
             renderCategoryPills();
             renderKurum();
